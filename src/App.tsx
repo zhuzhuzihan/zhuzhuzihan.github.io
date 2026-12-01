@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDown, ArrowUpRight, Check, ChevronRight, Copy, Github, Menu,
   Moon, Sun, X, Cpu, Radio, Terminal, Sparkles, Circle, CalendarDays,
-  Dices, Box, Mail,
+  Dices, Box, Mail, Heart,
 } from 'lucide-react'
 import { filters, projects, skillGroups, webTools, type Category, type Project } from './data'
 
@@ -188,7 +188,39 @@ function Now({ repos }: { repos: { name: string; pushed_at: string }[] | null })
   )
 }
 
-function Footer() {
+function DonateEmbed({ theme }: { theme: 'light' | 'dark' }) {
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  const [height, setHeight] = useState(420)
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const allowed = [window.location.origin, 'https://myweb.mczihan.link', 'https://zhuzhuzihan.github.io']
+      if (!allowed.includes(event.origin) || event.data?.type !== 'donate-resize') return
+      const next = Number(event.data.height)
+      if (Number.isFinite(next)) setHeight(Math.min(1400, Math.max(260, next)))
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
+  return (
+    <section className="donate-section" aria-labelledby="donate-title">
+      <div className="donate-heading reveal"><div><span className="section-number"><Heart size={11} /> SUPPORT / DONATE</span><h2 id="donate-title">支持继续创造<span>_</span></h2></div><p>如果这些项目对你有帮助，<br />欢迎请开发者喝杯咖啡。</p></div>
+      <div className="donate-frame reveal" style={{ height }}>
+        <iframe
+          ref={frameRef}
+          src={`https://myweb.mczihan.link/donate/?embed=1&theme=${theme}&v=2`}
+          title="支持开发者捐赠"
+          loading="lazy"
+          onLoad={() => frameRef.current?.contentWindow?.postMessage({ type: 'donate-request-height' }, '*')}
+        />
+      </div>
+      <a className="donate-link" href="https://myweb.mczihan.link/donate/" target="_blank" rel="noreferrer">在新窗口打开捐赠页 <ArrowUpRight size={14} /></a>
+    </section>
+  )
+}
+
+function Footer({ theme }: { theme: 'light' | 'dark' }) {
   const [copied, setCopied] = useState(false)
   const copyName = async () => {
     try {
@@ -201,6 +233,7 @@ function Footer() {
   return (
     <footer className="site-footer section-shell">
       <div className="footer-cta reveal"><span className="section-number">HAVE AN IDEA?</span><h2>一起做点<br /><i>有意思的事。</i></h2><div className="footer-actions"><a href="mailto:zihan@mczihan.link" className="contact-button secondary"><Mail size={17} /> 发送邮件 <ArrowUpRight /></a><a href="https://github.com/zhuzhuzihan" target="_blank" rel="noreferrer" className="contact-button">来 GitHub 聊聊 <ArrowUpRight /></a></div></div>
+      <DonateEmbed theme={theme} />
       <div className="footer-bottom"><a className="logo" href="#top">zihan<span>~</span></a><button className="copy-button" onClick={copyName} aria-live="polite">{copied ? <Check size={13} /> : <Copy size={13} />} {copied ? '已复制' : '@zhuzhuzihan'}</button><p>© {new Date().getFullYear()} ZIHAN · BUILT WITH CURIOSITY</p><a href="#top" className="back-top">回到顶部 <ArrowUpRight size={14} /></a></div>
     </footer>
   )
@@ -245,7 +278,7 @@ export default function App() {
   return (
     <>
       <Header theme={theme} toggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')} />
-      <main><Hero /><Work repos={repos} /><Playground /><About /><Now repos={repos} /><Footer /></main>
+      <main><Hero /><Work repos={repos} /><Playground /><About /><Now repos={repos} /><Footer theme={theme} /></main>
     </>
   )
 }

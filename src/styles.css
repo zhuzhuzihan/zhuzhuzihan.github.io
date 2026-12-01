@@ -188,6 +188,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid #799b00; outline-offs
 .footer-cta { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 40px 0 75px; border-bottom: 1px solid var(--line); }.footer-cta .section-number { grid-column: 1 / -1; }.footer-cta h2 { font-size: clamp(45px, 6.2vw, 88px); letter-spacing: -.065em; line-height: 1.1; margin: 22px 0 0; }
 .footer-actions { display: flex; gap: 18px; align-items: center; margin-bottom: 6px; }
 .contact-button { height: 60px; display: flex; align-items: center; gap: 22px; padding: 0 25px; background: var(--acid); color: #171814; border-radius: 3px; font-size: 13px; font-weight: 800; box-shadow: 5px 5px 0 var(--ink); transition: .25s; }.contact-button:hover { transform: translate(-2px,-2px); box-shadow: 8px 8px 0 var(--ink); }.contact-button.secondary { background: transparent; color: var(--ink); box-shadow: none; border: 1px solid var(--ink); }.contact-button.secondary:hover { background: var(--ink); color: var(--bg); box-shadow: none; }
+.donate-section { padding: 55px 0 35px; border-top: 1px solid var(--line); }
+.donate-heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 25px; }
+.donate-heading .section-number { display: flex; align-items: center; gap: 7px; }.donate-heading .section-number svg { color: #809f28; }
+.donate-heading h2 { font-size: clamp(32px, 4vw, 54px); letter-spacing: -.06em; margin: 14px 0 0; }.donate-heading h2 span { color: #809f28; }
+.donate-heading p { color: var(--muted); font-size: 12px; line-height: 1.8; margin: 0 0 4px; }
+.donate-frame { width: 100%; min-height: 260px; transition: height .25s ease; }
+.donate-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+.donate-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 15px; color: var(--muted); font-size: 9px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }.donate-link:hover { color: var(--ink); border-color: var(--ink); }
 .footer-bottom { min-height: 95px; display: flex; align-items: center; gap: 30px; }.footer-bottom .logo { font-size: 23px; }.copy-button { border: 0; background: transparent; font: 9px var(--mono); color: var(--muted); display: flex; align-items: center; gap: 6px; }.copy-button:hover { color: var(--ink); }.footer-bottom p { margin-left: auto; font: 8px var(--mono); letter-spacing: .8px; color: var(--muted); }.back-top { display: flex; align-items: center; gap: 7px; font-size: 9px; }
 .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }.reveal.visible { opacity: 1; transform: translateY(0); }.delay-1 { transition-delay: .1s; }.delay-2 { transition-delay: .18s; }.delay-3 { transition-delay: .26s; }
 @media (min-width: 1500px) { .hero h1 { font-size: 124px; } }
@@ -205,6 +213,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #799b00; outline-offs
   .playground { padding-top: 70px; padding-bottom: 75px; }.playground-heading { align-items: start; flex-direction: column; gap: 12px; }.tools-grid { grid-template-columns: 1fr; gap: 13px; }.tool-card p { min-height: 0; }
   .about { padding-top: 80px; padding-bottom: 85px; grid-template-columns: 1fr; gap: 35px; }.signature { display: none; }.about-right { padding-top: 0; }.about-lead { font-size: 22px; }.skills { margin-top: 30px; }
   .now { padding-bottom: 80px; }.now-card { padding: 30px 25px; }.now-layout { grid-template-columns: 1fr; gap: 30px; }.now-copy > p { font-size: 17px; }.now-card h2 { margin-bottom: 22px; }
+  .donate-section { padding-top: 40px; }.donate-heading { align-items: start; flex-direction: column; gap: 14px; }.donate-heading p br { display: none; }
   .footer-cta { grid-template-columns: 1fr; gap: 30px; padding-bottom: 50px; }.footer-actions { flex-wrap: wrap; gap: 14px; }.contact-button { justify-self: start; margin: 0; height: 54px; }.footer-bottom { flex-wrap: wrap; gap: 18px; padding: 25px 0; }.footer-bottom p { width: 100%; order: 4; margin: 0; }.back-top { margin-left: auto; }
 }
 @media (max-width: 560px) {
