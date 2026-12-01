@@ -2,8 +2,8 @@ import {
   COURSE_COLORS, DEFAULT_SETTINGS, WEEKDAY_NAMES, WEEKDAY_SHORT,
   addDays, buildIcs, courseMatchesWeek, detectConflict, formatCountdown,
   generateTimeSlots, getCoursesForDay, getCurrentCourse, getNextCourse,
-  getTimeStatus, getWeekInfo, localDateString, normalizeConfig,
-  normalizeSettings, startOfWeek, timeToMinutes, validateSettings, weekModeLabel,
+  getEffectiveCourseTime, getTimeStatus, getWeekInfo, localDateString, normalizeConfig,
+  normalizeSettings, startOfWeek, timeToMinutes, validateCourseTime, validateSettings, weekModeLabel,
 } from './schedule-core.js'
 
 const STORAGE_KEYS = { settings: 'scheduleSettings', courses: 'courses', presets: 'presetCourses' }
@@ -142,6 +142,9 @@ class ScheduleManager {
     document.getElementById('deleteCourseButton').addEventListener('click', () => this.deleteCurrentCourse())
     document.getElementById('coursePreset').addEventListener('change', (event) => this.fillCourseFromPreset(event.target.value))
     ;['courseDay', 'courseTime', 'courseWeekMode'].forEach((id) => document.getElementById(id).addEventListener('change', () => this.updateCourseConflict()))
+    document.getElementById('courseTime').addEventListener('change', () => this.updateCustomTimeFields())
+    document.getElementById('courseCustomTime').addEventListener('change', () => this.updateCustomTimeFields())
+    ;['courseCustomStart', 'courseCustomEnd'].forEach((id) => document.getElementById(id).addEventListener('change', () => this.updateCourseConflict()))
     document.getElementById('settingsForm').addEventListener('submit', (event) => { event.preventDefault(); this.saveSettings() })
     document.getElementById('settingsForm').addEventListener('input', () => this.renderTimePreview())
     document.getElementById('presetForm').addEventListener('submit', (event) => { event.preventDefault(); this.savePreset() })
@@ -333,13 +336,14 @@ class ScheduleManager {
 
   createCourseButton(course, day, timeIndex, mobile) {
     const slot = this.timeSlots[timeIndex]
+    const timeInfo = getEffectiveCourseTime(course, slot)
     const button = el('button', mobile ? 'mobile-course' : 'course-card')
     button.type = 'button'
     button.style.setProperty('--course-color', course.color || COURSE_COLORS[0])
-    button.setAttribute('aria-label', `编辑${WEEKDAY_NAMES[day]}${slot.label} ${course.name}`)
+    button.setAttribute('aria-label', `编辑${WEEKDAY_NAMES[day]}${slot.label} ${course.name}，${timeInfo.start}至${timeInfo.end}`)
     if (mobile) {
       const time = el('span', 'mobile-course-time')
-      time.append(el('b', '', slot.label), el('span', '', slot.start), el('span', '', slot.end))
+      time.append(el('b', '', timeInfo.isCustom ? '自定义' : slot.label), el('span', '', timeInfo.start), el('span', '', timeInfo.end))
       const info = el('span', 'mobile-course-info')
       info.append(el('strong', '', course.name), el('span', '', [course.teacher, course.location].filter(Boolean).join(' · ') || weekModeLabel(course.weekMode)))
       button.append(time, info, icon('edit'))
@@ -347,7 +351,7 @@ class ScheduleManager {
       button.append(el('strong', '', course.name))
       if (course.teacher) button.appendChild(el('span', '', course.teacher))
       if (course.location) button.appendChild(el('span', '', course.location))
-      button.appendChild(el('em', '', `${weekModeLabel(course.weekMode)} · ${slot.label}`))
+      button.appendChild(el('em', '', `${weekModeLabel(course.weekMode)} · ${timeInfo.start}–${timeInfo.end}${timeInfo.isCustom ? ' · 自定义' : ''}`))
     }
     button.addEventListener('click', () => this.openCourse(day, timeIndex))
     return button
@@ -404,7 +408,7 @@ class ScheduleManager {
       const courses = getCoursesForDay(this.courses, day, this.timeSlots, this.selectedWeek, this.weekInfo.hasCalendar)
       counts.push(courses.length)
       count += courses.length
-      minutes += courses.reduce((total, item) => total + item.slot.endMinutes - item.slot.startMinutes, 0)
+      minutes += courses.reduce((total, item) => total + item.time.endMinutes - item.time.startMinutes, 0)
     }
     document.getElementById('statCourses').replaceChildren(document.createTextNode(`${count} `), el('small', '', '节'))
     document.getElementById('statHours').replaceChildren(document.createTextNode(`${(minutes / 60).toFixed(minutes % 60 ? 1 : 0)} `), el('small', '', '小时'))
@@ -471,7 +475,8 @@ class ScheduleManager {
       currentTitle.textContent = status.label
       currentMeta.textContent = status.description
     }
-    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.floor(status.endMinutes / 60), status.endMinutes % 60)
+    const endMinutes = current ? current.slot.endMinutes : status.endMinutes
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.floor(endMinutes / 60), endMinutes % 60)
     document.getElementById('countdownLabel').textContent = current ? '距离下课' : status.type === 'before' ? '距离上课' : '距离下一阶段'
     document.getElementById('countdown').textContent = formatCountdown(end, now)
 
@@ -516,8 +521,31 @@ class ScheduleManager {
       const color = course.color || COURSE_COLORS[0]
       const radio = [...document.querySelectorAll('input[name="courseColor"]')].find((input) => input.value === color)
       if (radio) radio.checked = true
+      document.getElementById('courseCustomTime').checked = Boolean(course.customStartTime && course.customEndTime)
+      document.getElementById('courseCustomStart').value = course.customStartTime || ''
+      document.getElementById('courseCustomEnd').value = course.customEndTime || ''
     }
+    this.updateCustomTimeFields()
     bootstrap.Modal.getOrCreateInstance(document.getElementById('courseModal')).show()
+  }
+
+  updateCustomTimeFields() {
+    const enabled = document.getElementById('courseCustomTime').checked
+    const fields = document.getElementById('customTimeFields')
+    const startInput = document.getElementById('courseCustomStart')
+    const endInput = document.getElementById('courseCustomEnd')
+    fields.hidden = !enabled
+    startInput.required = enabled
+    endInput.required = enabled
+    const slot = this.timeSlots[Number(document.getElementById('courseTime').value)]
+    if (enabled && slot) {
+      if (!startInput.value) startInput.value = slot.start
+      if (!endInput.value) endInput.value = slot.end
+    }
+    document.getElementById('customTimeHint').textContent = slot
+      ? `默认节次为 ${slot.start}–${slot.end}。自定义后，实时状态、冲突检测和日历导出都会使用新时间。`
+      : '当前没有可用节次，请先在时间设置中生成节次。'
+    if (!enabled) showAlert(document.getElementById('courseConflict'), '')
   }
 
   openOrphan(key) {
@@ -528,10 +556,15 @@ class ScheduleManager {
   updateCourseConflict() {
     const name = document.getElementById('courseName').value.trim()
     if (!name) return showAlert(document.getElementById('courseConflict'), '')
+    const custom = document.getElementById('courseCustomTime').checked
     const conflicts = detectConflict(this.settings, {
       day: Number(document.getElementById('courseDay').value),
       timeIndex: Number(document.getElementById('courseTime').value),
       weekMode: document.getElementById('courseWeekMode').value,
+      ...(custom ? {
+        customStartTime: document.getElementById('courseCustomStart').value,
+        customEndTime: document.getElementById('courseCustomEnd').value,
+      } : {}),
     }, this.courses, document.getElementById('courseKey').value)
     showAlert(document.getElementById('courseConflict'), conflicts.length ? `时间与「${conflicts.map((item) => item.course.name).join('、')}」重叠，保存时将再次确认。` : '')
   }
@@ -552,9 +585,15 @@ class ScheduleManager {
       color: document.querySelector('input[name="courseColor"]:checked')?.value || COURSE_COLORS[0],
       weekMode: document.getElementById('courseWeekMode').value,
     }
+    if (document.getElementById('courseCustomTime').checked) {
+      course.customStartTime = document.getElementById('courseCustomStart').value
+      course.customEndTime = document.getElementById('courseCustomEnd').value
+      const timeError = validateCourseTime(course)
+      if (timeError) return showAlert(document.getElementById('courseConflict'), timeError)
+    }
     const presetId = document.getElementById('coursePreset').value
     if (presetId) course.presetId = presetId
-    const conflicts = detectConflict(this.settings, { day, timeIndex, weekMode: course.weekMode }, this.courses, key)
+    const conflicts = detectConflict(this.settings, { day, timeIndex, ...course }, this.courses, key)
     if (conflicts.length && !confirm(`该时间与「${conflicts.map((item) => item.course.name).join('、')}」重叠，仍要保存吗？`)) return
     const courses = structuredClone(this.courses)
     if (key) delete courses[key]

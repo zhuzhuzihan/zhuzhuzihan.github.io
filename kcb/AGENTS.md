@@ -61,11 +61,13 @@ npm run build
   color: '#b9d45b',
   description: '备注',
   weekMode: 'all', // all | odd | even
+  customStartTime: '08:00', // 可选，自定义上课时间
+  customEndTime: '08:30',   // 可选，自定义下课时间（可提前）
   presetId: '可选，预选课程稳定 ID'
 }
 ```
 
-旧课程没有 `weekMode` 时按 `all` 处理。修改时间设置不会删除超出当前节次的课程，而是进入“暂未排入课表”列表。
+旧课程没有 `weekMode` 时按 `all` 处理。`customStartTime` 与 `customEndTime` 必须成对且下课晚于上课；缺失或无效时回退到标准节次。自定义时间会影响课程卡片、统计、实时状态、下一节课、冲突检测和 ICS 导出，但不会改变课程所在的表格节次。修改时间设置不会删除超出当前节次的课程，而是进入“暂未排入课表”列表。
 
 ### presetCourses
 
@@ -96,7 +98,8 @@ npm run build
 - `generateTimeSlots`：生成白天和晚自习节次，跳过午休、晚饭
 - `getWeekInfo` / `courseMatchesWeek`：学期周次和单双周
 - `getCurrentCourse` / `getNextCourse` / `getTimeStatus`：实时状态和跨天课程
-- `detectConflict`：同格占用与周次冲突
+- `getEffectiveCourseTime` / `validateCourseTime`：课程自定义上下课时间
+- `detectConflict`：按有效时间检测占用与周次冲突
 - `buildIcs`：生成带重复规则和提醒的日历文件
 - `formatCountdown`：秒级倒计时
 

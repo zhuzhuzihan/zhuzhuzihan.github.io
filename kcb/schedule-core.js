@@ -211,28 +211,57 @@ export function weekModesOverlap(a, b, hasCalendar = true) {
   return first === 'all' || second === 'all' || first === second
 }
 
+export function getEffectiveCourseTime(course, slot) {
+  if (!slot) return null
+  const customStart = timeToMinutes(course?.customStartTime)
+  const customEnd = timeToMinutes(course?.customEndTime)
+  if (customStart !== null && customEnd !== null && customEnd > customStart) {
+    return {
+      ...slot,
+      startMinutes: customStart,
+      endMinutes: customEnd,
+      start: course.customStartTime,
+      end: course.customEndTime,
+      isCustom: true,
+      standardStart: slot.start,
+      standardEnd: slot.end,
+    }
+  }
+  return { ...slot, isCustom: false, standardStart: slot.start, standardEnd: slot.end }
+}
+
+export function validateCourseTime(course) {
+  const start = timeToMinutes(course?.customStartTime)
+  const end = timeToMinutes(course?.customEndTime)
+  if (start === null || end === null) return '请填写完整的自定义上课和下课时间'
+  if (end <= start) return '自定义下课时间必须晚于上课时间'
+  return ''
+}
+
 export function getCoursesForDay(courses, day, slots, week, hasCalendar = true, query = '') {
   const keyword = String(query || '').trim().toLocaleLowerCase()
   return slots.flatMap((slot) => {
     const course = courses[`${day}-${slot.index}`]
     if (!course || !courseMatchesWeek(course, week, hasCalendar)) return []
     const haystack = `${course.name || ''} ${course.teacher || ''} ${course.location || ''} ${course.description || ''}`.toLocaleLowerCase()
-    return keyword && !haystack.includes(keyword) ? [] : [{ ...course, slot, key: `${day}-${slot.index}`, day, timeIndex: slot.index }]
+    return keyword && !haystack.includes(keyword) ? [] : [{ ...course, slot, time: getEffectiveCourseTime(course, slot), key: `${day}-${slot.index}`, day, timeIndex: slot.index }]
   })
 }
 
 export function detectConflict(settings, candidate, courses = {}, ignoreKey = '') {
   const slots = generateTimeSlots(settings)
-  const slot = slots[candidate.timeIndex]
-  if (!slot || !candidate.day) return []
+  const standardSlot = slots[candidate.timeIndex]
+  if (!standardSlot || !candidate.day) return []
+  const candidateTime = getEffectiveCourseTime(candidate, standardSlot)
   return Object.entries(courses).flatMap(([otherKey, other]) => {
     if (otherKey === ignoreKey) return []
     const [otherDay, otherIndex] = otherKey.split('-').map(Number)
-    const otherSlot = slots[otherIndex]
-    if (otherDay !== Number(candidate.day) || !otherSlot || !other) return []
+    const otherStandardSlot = slots[otherIndex]
+    if (otherDay !== Number(candidate.day) || !otherStandardSlot || !other) return []
     if (!weekModesOverlap(candidate.weekMode, other.weekMode)) return []
-    return slot.startMinutes < otherSlot.endMinutes && slot.endMinutes > otherSlot.startMinutes
-      ? [{ key: otherKey, course: other, slot: otherSlot }]
+    const otherTime = getEffectiveCourseTime(other, otherStandardSlot)
+    return candidateTime.startMinutes < otherTime.endMinutes && candidateTime.endMinutes > otherTime.startMinutes
+      ? [{ key: otherKey, course: other, slot: otherTime }]
       : []
   })
 }
@@ -241,12 +270,13 @@ export function getCurrentCourse(settings, courses, slots, date = new Date()) {
   const info = getWeekInfo(settings, date)
   const day = date.getDay() || 7
   const minutes = date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60
-  const slot = slots.find((item) => minutes >= item.startMinutes && minutes < item.endMinutes)
-  if (!slot) return null
-  const course = courses[`${day}-${slot.index}`]
-  return course && courseMatchesWeek(course, info.currentWeek, info.hasCalendar)
-    ? { course, slot, day, week: info.currentWeek, date }
-    : null
+  const matches = slots.flatMap((standardSlot) => {
+    const course = courses[`${day}-${standardSlot.index}`]
+    if (!course || !courseMatchesWeek(course, info.currentWeek, info.hasCalendar)) return []
+    const time = getEffectiveCourseTime(course, standardSlot)
+    return minutes >= time.startMinutes && minutes < time.endMinutes ? [{ course, slot: time, standardSlot, day, week: info.currentWeek, date }] : []
+  })
+  return matches.sort((a, b) => a.slot.startMinutes - b.slot.startMinutes)[0] || null
 }
 
 export function getNextCourse(settings, courses, slots, from = new Date()) {
@@ -255,15 +285,17 @@ export function getNextCourse(settings, courses, slots, from = new Date()) {
   for (let offset = 0; offset <= limit; offset += 1) {
     const date = addDays(from, offset)
     const day = date.getDay() || 7
-    const week = info.hasCalendar ? getWeekInfo(settings, date).currentWeek : info.currentWeek
-    if (info.hasCalendar && getWeekInfo(settings, date).isVacation) continue
-    for (const slot of slots) {
-      const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), Math.floor(slot.startMinutes / 60), slot.startMinutes % 60)
-      if (start <= from) continue
-      const course = courses[`${day}-${slot.index}`]
-      if (!course || !courseMatchesWeek(course, week, info.hasCalendar)) continue
-      return { course, slot, day, week, date, start, dayOffset: offset }
-    }
+    const dateInfo = info.hasCalendar ? getWeekInfo(settings, date) : info
+    const week = dateInfo.currentWeek
+    if (info.hasCalendar && dateInfo.isVacation) continue
+    const candidates = slots.flatMap((standardSlot) => {
+      const course = courses[`${day}-${standardSlot.index}`]
+      if (!course || !courseMatchesWeek(course, week, info.hasCalendar)) return []
+      const time = getEffectiveCourseTime(course, standardSlot)
+      const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), Math.floor(time.startMinutes / 60), time.startMinutes % 60)
+      return start > from ? [{ course, slot: time, standardSlot, day, week, date, start, dayOffset: offset }] : []
+    }).sort((a, b) => a.start - b.start)
+    if (candidates.length) return candidates[0]
   }
   return null
 }
@@ -324,6 +356,9 @@ export function normalizeConfig(input = {}) {
   for (const [key, value] of Object.entries(courses)) {
     if (!/^[1-7]-\d+$/.test(key) || !isObject(value) || typeof value.name !== 'string' || !value.name.trim()) continue
     const color = typeof value.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color) ? value.color : COURSE_COLORS[0]
+    const customStart = timeToMinutes(value.customStartTime)
+    const customEnd = timeToMinutes(value.customEndTime)
+    const hasCustomTime = customStart !== null && customEnd !== null && customEnd > customStart
     safeCourses[key] = {
       name: value.name.trim().slice(0, 100),
       teacher: String(value.teacher || '').slice(0, 100),
@@ -331,6 +366,7 @@ export function normalizeConfig(input = {}) {
       description: String(value.description || '').slice(0, 500),
       color,
       weekMode: normalizeWeekMode(value.weekMode),
+      ...(hasCustomTime ? { customStartTime: value.customStartTime, customEndTime: value.customEndTime } : {}),
       ...(value.presetId ? { presetId: value.presetId } : {}),
     }
   }
@@ -377,8 +413,9 @@ export function buildIcs(settings, courses, now = new Date()) {
     for (const [key, course] of Object.entries(courses)) {
       if (!courseMatchesWeek(course, week, true)) continue
       const [day, timeIndex] = key.split('-').map(Number)
-      const slot = slots[timeIndex]
-      if (!slot || !course) continue
+      const standardSlot = slots[timeIndex]
+      if (!standardSlot || !course) continue
+      const slot = getEffectiveCourseTime(course, standardSlot)
       const date = addDays(monday, day - 1)
       const mode = normalizeWeekMode(course.weekMode)
       const count = mode === 'all' ? totalWeeks - week + 1 : Math.ceil((totalWeeks - week + 1) / 2)

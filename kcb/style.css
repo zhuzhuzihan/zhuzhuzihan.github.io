@@ -222,6 +222,12 @@ svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width:
 .input-pair i { color: var(--muted); font-style: normal; font-size: 10px; }
 .color-field { border: 0; padding: 0; margin: 0; }
 .color-field legend { margin-bottom: 9px; }
+.custom-time-toggle { display: flex; align-items: flex-start; gap: 11px; padding: 13px 14px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
+.custom-time-toggle input { width: 17px; height: 17px; margin: 2px 0 0; accent-color: #7d9f16; flex: 0 0 auto; }
+.custom-time-toggle b { display: block; font-size: 11px; }
+.custom-time-toggle small { display: block; color: var(--muted); font-size: 9px; line-height: 1.7; margin-top: 3px; }
+.custom-time-fields { padding: 14px; border: 1px solid var(--line); border-top: 0; background: var(--surface-2); }
+.custom-time-fields p { margin: 10px 0 0; color: var(--muted); font-size: 9px; }
 #courseColors { display: flex; flex-wrap: wrap; gap: 9px; }
 .color-option { position: relative; width: 32px; height: 32px; border: 2px solid transparent; border-radius: 50%; background: var(--swatch); cursor: pointer; }
 .color-option input { position: absolute; opacity: 0; pointer-events: none; }

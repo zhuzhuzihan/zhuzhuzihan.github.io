@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DEFAULT_SETTINGS, addDays, buildIcs, courseMatchesWeek, detectConflict,
-  formatCountdown, generateTimeSlots, getNextCourse, getTimeStatus,
-  getWeekInfo, getCurrentCourse, normalizeConfig, startOfWeek, validateSettings,
+  formatCountdown, generateTimeSlots, getEffectiveCourseTime, getNextCourse, getTimeStatus,
+  getWeekInfo, getCurrentCourse, normalizeConfig, startOfWeek, validateCourseTime, validateSettings,
 } from '../schedule-core.js'
 
 const baseCourse = { name: '高等数学', teacher: '张老师', location: 'A203', color: '#b9d45b', description: '' }
@@ -110,6 +110,58 @@ test('损坏课程被过滤且预设 ID 保留', () => {
   const result = normalizeConfig({ s: settings, c: { '1-0': baseCourse, bad: { name: '无效' }, '2-0': { name: '' } }, p: [{ id: 'p1', name: '物理' }] })
   assert.deepEqual(Object.keys(result.courses), ['1-0'])
   assert.equal(result.presetCourses[0].id, 'p1')
+})
+
+test('自定义提前下课覆盖标准节次时间', () => {
+  const slots = generateTimeSlots(settings)
+  const course = { ...baseCourse, customStartTime: '08:00', customEndTime: '08:30' }
+  const time = getEffectiveCourseTime(course, slots[0])
+  assert.equal(time.isCustom, true)
+  assert.equal(time.end, '08:30')
+  assert.equal(getCurrentCourse(settings, { '1-0': course }, slots, new Date(2026, 8, 7, 8, 40)), null)
+  assert.equal(getCurrentCourse(settings, { '1-0': course }, slots, new Date(2026, 8, 7, 8, 20)).slot.end, '08:30')
+})
+
+test('自定义时间可早于或晚于标准节次', () => {
+  const slots = generateTimeSlots(settings)
+  const course = { ...baseCourse, customStartTime: '07:30', customEndTime: '08:20' }
+  assert.equal(getCurrentCourse(settings, { '1-0': course }, slots, new Date(2026, 8, 7, 7, 45)).course.name, '高等数学')
+  assert.equal(getCurrentCourse(settings, { '1-0': course }, slots, new Date(2026, 8, 7, 8, 10)).slot.isCustom, true)
+})
+
+test('下一节课按自定义时间排序', () => {
+  const slots = generateTimeSlots(settings)
+  const courses = {
+    '1-0': baseCourse,
+    '1-1': { ...baseCourse, name: '提前课', customStartTime: '07:50', customEndTime: '08:30' },
+  }
+  const next = getNextCourse(settings, courses, slots, new Date(2026, 8, 7, 7, 45))
+  assert.equal(next.course.name, '提前课')
+  assert.equal(next.start.getHours(), 7)
+  assert.equal(next.start.getMinutes(), 50)
+})
+
+test('自定义时间参与跨节次冲突检测', () => {
+  const candidate = { day: 1, timeIndex: 0, weekMode: 'all', customStartTime: '08:30', customEndTime: '09:30' }
+  const conflicts = detectConflict(settings, candidate, { '1-1': baseCourse })
+  assert.equal(conflicts.length, 1)
+  assert.equal(conflicts[0].slot.start, '08:55')
+})
+
+test('自定义时间校验与配置迁移', () => {
+  assert.equal(validateCourseTime({ customStartTime: '09:00', customEndTime: '08:00' }), '自定义下课时间必须晚于上课时间')
+  const result = normalizeConfig({ s: settings, c: {
+    '1-0': { ...baseCourse, customStartTime: '08:00', customEndTime: '08:30' },
+    '1-1': { ...baseCourse, customStartTime: '09:00', customEndTime: '08:00' },
+  }, p: [] })
+  assert.equal(result.courses['1-0'].customEndTime, '08:30')
+  assert.equal(result.courses['1-1'].customEndTime, undefined)
+})
+
+test('ICS 使用自定义上下课时间', () => {
+  const ics = buildIcs({ ...settings, totalWeeks: 1 }, { '1-0': { ...baseCourse, customStartTime: '07:30', customEndTime: '08:20' } }, new Date(2026, 8, 1))
+  assert.ok(ics.includes('DTSTART:20260907T073000'))
+  assert.ok(ics.includes('DTEND:20260907T082000'))
 })
 
 test('周起点与日期加减保持本地时间', () => {
