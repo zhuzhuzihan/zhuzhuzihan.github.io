@@ -209,7 +209,7 @@ function DonateEmbed({ theme }: { theme: 'light' | 'dark' }) {
       <div className="donate-frame reveal" style={{ height }}>
         <iframe
           ref={frameRef}
-          src={`https://myweb.mczihan.link/donate/?embed=1&theme=${theme}&v=2`}
+          src={`https://myweb.mczihan.link/donate/?embed=1&theme=${theme}&v=3`}
           title="支持开发者捐赠"
           loading="lazy"
           onLoad={() => frameRef.current?.contentWindow?.postMessage({ type: 'donate-request-height' }, '*')}
