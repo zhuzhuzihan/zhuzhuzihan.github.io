@@ -1,470 +1,251 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>智能课程表</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f4f2ec">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23171814'/%3E%3Crect x='14' y='18' width='36' height='33' rx='4' fill='none' stroke='%23d7ff3f' stroke-width='4'/%3E%3Cpath d='M14 28h36M24 13v12M40 13v12' stroke='%23d7ff3f' stroke-width='4'/%3E%3C/svg%3E">
+  <meta name="description" content="智能课程表：管理每周课程、单双周、课前提醒与日历导出。">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>智能课程表 · Smart Schedule</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
-    <div class="container-fluid">
-        <header class="bg-primary text-white text-center py-3 mb-4">
-            <h1>智能课程表</h1>
-        </header>
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4zM20 4h-4a3 3 0 0 0-3 3v14a4 4 0 0 1 4-2h3z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  </svg>
 
-        <main class="container">
-            <!-- 当前状态区域 -->
-            <section class="row mb-4">
-                <div class="col-md-6">
-                    <div class="card bg-light">
-                        <div class="card-header">
-                            <h5>当前状态</h5>
-                        </div>
-                        <div class="card-body">
-                            <div id="currentCourse">
-                                <p class="text-muted">暂无课程</p>
-                            </div>
-                            <div class="mt-3">
-                                <h6>剩余时间：</h6>
-                                <div id="countdown" class="display-6 text-primary">00:00:00</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card bg-light">
-                        <div class="card-header">
-                            <h5>下节课</h5>
-                        </div>
-                        <div class="card-body">
-                            <div id="nextCourse">
-                                <p class="text-muted">暂无课程</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 设置区域 -->
-            <section class="row mb-4">
-                <div class="col-12">
-                    <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <h5>时间设置</h5>
-                            <div>
-                                <button class="btn btn-success me-2" onclick="scheduleManager.exportConfig()">
-                                    导出配置
-                                </button>
-                                <button class="btn btn-info me-2" data-bs-toggle="modal" data-bs-target="#importModal">
-                                    导入配置
-                                </button>
-                                <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#settingsModal">
-                                    编辑设置
-                                </button>
-                            </div>
-                        </div>
-                        <div class="card-body">
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>上课时间：</strong> <span id="classStartTime">08:00</span></p>
-                                </div>
-                                <div class="col-md-6">
-                                    <p><strong>下课时间：</strong> <span id="classEndTime">17:00</span></p>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>每节课时长：</strong> <span id="classDuration">45</span> 分钟</p>
-                                </div>
-                                <div class="col-md-6">
-                                    <p><strong>课间休息：</strong> <span id="breakDuration">10</span> 分钟</p>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>午休开始：</strong> <span id="lunchStartTime">12:00</span></p>
-                                </div>
-                                <div class="col-md-6">
-                                    <p><strong>午休结束：</strong> <span id="lunchEndTime">13:30</span></p>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>每日最大节数：</strong> <span id="maxClassesDisplay">8</span> 节</p>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>晚饭时间：</strong> <span id="dinnerTimeDisplay">17:30-18:30</span></p>
-                                </div>
-                                <div class="col-md-6">
-                                    <p><strong>晚自习时间：</strong> <span id="eveningStudyTimeDisplay">19:00-21:00</span></p>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>晚自习每节时长：</strong> <span id="eveningStudyDurationDisplay">45</span> 分钟</p>
-                                </div>
-                                <div class="col-md-6">
-                                    <p><strong>晚自习课间休息：</strong> <span id="eveningStudyBreakDisplay">10</span> 分钟</p>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <p><strong>晚自习最大节数：</strong> <span id="maxEveningClassesDisplay">3</span> 节</p>
-                                </div>
-                            </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 只读课程表区域 -->
-            <section class="row">
-                <div class="col-12">
-                    <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <h5>我的课程表</h5>
-                            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#settingsModal">
-                                编辑课程表
-                            </button>
-                        </div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-bordered text-center" id="readOnlyScheduleTable">
-                                    <thead class="table-dark">
-                                        <tr>
-                                            <th>时间</th>
-                                            <th>星期一</th>
-                                            <th>星期二</th>
-                                            <th>星期三</th>
-                                            <th>星期四</th>
-                                            <th>星期五</th>
-                                            <th>星期六</th>
-                                            <th>星期日</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="readOnlyScheduleBody">
-                                        <!-- 动态生成 -->
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-        </main>
+  <header class="app-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./" aria-label="智能课程表首页">
+        <span class="brand-mark"><svg><use href="#i-calendar"/></svg></span>
+        <span><b>智能课程表</b><small>SMART SCHEDULE</small></span>
+      </a>
+      <nav class="main-nav" aria-label="页面导航">
+        <a href="#schedule" class="active">本周课表</a>
+        <a href="#manage">课程管理</a>
+      </nav>
+      <div class="header-actions">
+        <label class="theme-picker" title="外观主题">
+          <svg><use href="#i-sun"/></svg>
+          <span class="visually-hidden">外观主题</span>
+          <select id="themeSelect" aria-label="外观主题">
+            <option value="system">跟随系统</option>
+            <option value="light">浅色</option>
+            <option value="dark">深色</option>
+          </select>
+        </label>
+        <button class="button button-dark button-small" type="button" data-open-settings>
+          <svg><use href="#i-settings"/></svg><span>时间设置</span>
+        </button>
+      </div>
     </div>
+  </header>
 
-    <!-- 设置模态框 -->
-    <div class="modal fade" id="settingsModal" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">时间设置</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <!-- 设置选项卡 -->
-                    <ul class="nav nav-tabs" id="settingsTabs" role="tablist">
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link active" id="time-settings-tab" data-bs-toggle="tab" data-bs-target="#time-settings" type="button" role="tab">时间设置</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="preset-courses-tab" data-bs-toggle="tab" data-bs-target="#preset-courses" type="button" role="tab">预选课程库</button>
-                        </li>
-                        <li class="nav-item" role="presentation">
-                            <button class="nav-link" id="editable-schedule-tab" data-bs-toggle="tab" data-bs-target="#editable-schedule" type="button" role="tab">课程表编辑</button>
-                        </li>
-                    </ul>
-                    
-                    <div class="tab-content" id="settingsTabContent">
-                        <!-- 时间设置选项卡 -->
-                        <div class="tab-pane fade show active" id="time-settings" role="tabpanel">
-                            <form id="settingsForm" class="mt-3">
-                                <div class="mb-3">
-                                    <label for="startTime" class="form-label">上课时间</label>
-                                    <input type="time" class="form-control" id="startTime" value="08:00">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="endTime" class="form-label">下课时间</label>
-                                    <input type="time" class="form-control" id="endTime" value="17:00">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="duration" class="form-label">每节课时长（分钟）</label>
-                                    <input type="number" class="form-control" id="duration" value="45" min="1" max="180">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="breakTime" class="form-label">课间休息（分钟）</label>
-                                    <input type="number" class="form-control" id="breakTime" value="10" min="1" max="60">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="lunchStart" class="form-label">午休开始时间</label>
-                                    <input type="time" class="form-control" id="lunchStart" value="12:00">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="lunchEnd" class="form-label">午休结束时间</label>
-                                    <input type="time" class="form-control" id="lunchEnd" value="13:30">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="maxClasses" class="form-label">每日最大节数</label>
-                                    <input type="number" class="form-control" id="maxClasses" value="8" min="1" max="20">
-                                </div>
-                                <hr>
-                                <h6 class="text-primary">晚饭时间设置</h6>
-                                <div class="mb-3">
-                                    <label for="dinnerStartTime" class="form-label">晚饭开始时间</label>
-                                    <input type="time" class="form-control" id="dinnerStartTime" value="17:30">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="dinnerEndTime" class="form-label">晚饭结束时间</label>
-                                    <input type="time" class="form-control" id="dinnerEndTime" value="18:30">
-                                </div>
-                                <h6 class="text-primary">晚自习设置</h6>
-                                <div class="mb-3">
-                                    <label for="eveningStudyStartTime" class="form-label">晚自习开始时间</label>
-                                    <input type="time" class="form-control" id="eveningStudyStartTime" value="19:00">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="eveningStudyEndTime" class="form-label">晚自习结束时间</label>
-                                    <input type="time" class="form-control" id="eveningStudyEndTime" value="21:00">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="eveningStudyDuration" class="form-label">晚自习每节时长（分钟）</label>
-                                    <input type="number" class="form-control" id="eveningStudyDuration" value="45" min="1" max="180">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="eveningStudyBreak" class="form-label">晚自习课间休息（分钟）</label>
-                                    <input type="number" class="form-control" id="eveningStudyBreak" value="10" min="1" max="60">
-                                </div>
-                                <div class="mb-3">
-                                    <label for="maxEveningClasses" class="form-label">晚自习最大节数</label>
-                                    <input type="number" class="form-control" id="maxEveningClasses" value="3" min="1" max="10">
-                                </div>
-                            </form>
-                        </div>
-                        
-                        <!-- 预选课程库选项卡 -->
-                        <div class="tab-pane fade" id="preset-courses" role="tabpanel">
-                            <div class="mt-3">
-                                <div class="row mb-3">
-                                    <div class="col-12">
-                                        <button class="btn btn-primary" data-bs-toggle="collapse" data-bs-target="#addPresetCourseFormInSettings">
-                                            添加新课程
-                                        </button>
-                                    </div>
-                                </div>
-                                
-                                <div class="collapse mb-3" id="addPresetCourseFormInSettings">
-                                    <div class="card">
-                                        <div class="card-body">
-                                            <form id="presetCourseFormInSettings">
-                                                <div class="row">
-                                                    <div class="col-md-6 mb-3">
-                                                        <label for="presetCourseNameInSettings" class="form-label">课程名称</label>
-                                                        <input type="text" class="form-control" id="presetCourseNameInSettings" required>
-                                                    </div>
-                                                    <div class="col-md-6 mb-3">
-                                                        <label for="presetCourseTeacherInSettings" class="form-label">授课教师</label>
-                                                        <input type="text" class="form-control" id="presetCourseTeacherInSettings">
-                                                    </div>
-                                                </div>
-                                                <div class="row">
-                                                    <div class="col-md-6 mb-3">
-                                                        <label for="presetCourseLocationInSettings" class="form-label">上课地点</label>
-                                                        <input type="text" class="form-control" id="presetCourseLocationInSettings">
-                                                    </div>
-                                                    <div class="col-md-6 mb-3">
-                                                        <label for="presetCourseColorInSettings" class="form-label">课程颜色</label>
-                                                        <input type="color" class="form-control" id="presetCourseColorInSettings" value="#667eea">
-                                                    </div>
-                                                </div>
-                                                <div class="mb-3">
-                                                    <label for="presetCourseDescriptionInSettings" class="form-label">课程描述</label>
-                                                    <textarea class="form-control" id="presetCourseDescriptionInSettings" rows="2"></textarea>
-                                                </div>
-                                                <button type="submit" class="btn btn-success">保存预选课程</button>
-                                            </form>
-                                        </div>
-                                    </div>
-                                </div>
-                                
-                                <div class="table-responsive">
-                                    <table class="table table-striped">
-                                        <thead>
-                                            <tr>
-                                                <th>课程名称</th>
-                                                <th>教师</th>
-                                                <th>地点</th>
-                                                <th>颜色</th>
-                                                <th>描述</th>
-                                                <th>操作</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="presetCoursesTableInSettings">
-                                            <!-- 动态生成 -->
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <!-- 课程表编辑选项卡 -->
-                        <div class="tab-pane fade" id="editable-schedule" role="tabpanel">
-                            <div class="mt-3">
-                                <div class="table-responsive">
-                                    <table class="table table-bordered text-center" id="editableScheduleTable">
-                                        <thead class="table-dark">
-                                            <tr>
-                                                <th>时间</th>
-                                                <th>星期一</th>
-                                                <th>星期二</th>
-                                                <th>星期三</th>
-                                                <th>星期四</th>
-                                                <th>星期五</th>
-                                                <th>星期六</th>
-                                                <th>星期日</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="editableScheduleBody">
-                                            <!-- 动态生成 -->
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                    <button type="button" class="btn btn-primary" id="saveSettings">保存设置</button>
-                </div>
-            </div>
+  <main class="shell app-main">
+    <section class="page-intro" aria-labelledby="pageTitle">
+      <div>
+        <p class="eyebrow"><span class="status-dot"></span> YOUR WEEK, IN FOCUS</p>
+        <h1 id="pageTitle">把每一节课，<br><em>安排得刚刚好。</em></h1>
+      </div>
+      <div class="date-block">
+        <span id="todayLabel">今天</span>
+        <strong id="todayDate">—</strong>
+        <small id="weekLabel">第 1 周</small>
+      </div>
+    </section>
+
+    <section class="status-grid" aria-label="课程实时状态">
+      <article class="status-card current-card" id="currentCard">
+        <div class="status-top"><span><i></i> 当前状态</span><span id="currentTime">--:--</span></div>
+        <div class="status-content">
+          <div><p class="status-kicker" id="currentKicker">正在上课</p><h2 id="currentTitle">正在读取课表</h2><p class="status-meta" id="currentMeta"></p></div>
+          <div class="countdown-block"><small id="countdownLabel">距离下课</small><strong id="countdown">--:--:--</strong></div>
         </div>
-    </div>
-
-    <!-- 课程模态框 -->
-    <div class="modal fade" id="courseModal" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">添加课程</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <form id="courseForm">
-                        <div class="mb-3">
-                            <label class="form-label">选择方式</label>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="courseInputType" id="manualInput" value="manual" checked>
-                                <label class="form-check-label" for="manualInput">
-                                    手动输入
-                                </label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="courseInputType" id="presetInput" value="preset">
-                                <label class="form-check-label" for="presetInput">
-                                    从预选课程选择
-                                </label>
-                            </div>
-                        </div>
-                        
-                        <!-- 手动输入区域 -->
-                        <div id="manualInputArea">
-                            <div class="mb-3">
-                                <label for="courseName" class="form-label">课程名称</label>
-                                <input type="text" class="form-control" id="courseName" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="courseTeacher" class="form-label">授课教师</label>
-                                <input type="text" class="form-control" id="courseTeacher">
-                            </div>
-                            <div class="mb-3">
-                                <label for="courseLocation" class="form-label">上课地点</label>
-                                <input type="text" class="form-control" id="courseLocation">
-                            </div>
-                            <div class="mb-3">
-                                <label for="courseColor" class="form-label">课程颜色</label>
-                                <input type="color" class="form-control form-control-color" id="courseColor" value="#667eea">
-                            </div>
-                            <div class="mb-3">
-                                <label for="courseDescription" class="form-label">备注</label>
-                                <textarea class="form-control" id="courseDescription" rows="2"></textarea>
-                            </div>
-                        </div>
-                        
-                        <!-- 预选课程选择区域 -->
-                        <div id="presetInputArea" style="display: none;">
-                            <div class="mb-3">
-                                <label for="presetCourseSelect" class="form-label">选择预选课程</label>
-                                <select class="form-control" id="presetCourseSelect">
-                                    <option value="">请选择预选课程...</option>
-                                </select>
-                            </div>
-                        </div>
-                        
-                        <div class="mb-3">
-                            <label for="courseDay" class="form-label">星期</label>
-                            <select class="form-control" id="courseDay" required>
-                                <option value="1">星期一</option>
-                                <option value="2">星期二</option>
-                                <option value="3">星期三</option>
-                                <option value="4">星期四</option>
-                                <option value="5">星期五</option>
-                                <option value="6">星期六</option>
-                                <option value="7">星期日</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label for="courseTime" class="form-label">节次</label>
-                            <select class="form-control" id="courseTime" required>
-                                <!-- 动态生成 -->
-                            </select>
-                        </div>
-                    </form>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                    <button type="button" class="btn btn-primary" id="saveCourse">保存课程</button>
-                </div>
-            </div>
+        <span class="card-watermark">NOW</span>
+      </article>
+      <article class="status-card next-card">
+        <div class="status-top"><span>下一节课</span><svg><use href="#i-arrow"/></svg></div>
+        <div class="status-content">
+          <div><p class="status-kicker" id="nextKicker">即将开始</p><h2 id="nextTitle">暂无课程</h2><p class="status-meta" id="nextMeta">添加课程后，这里会显示下一节安排</p></div>
+          <span class="next-day" id="nextDay">—</span>
         </div>
-    </div>
+      </article>
+    </section>
 
-    <!-- 导入配置模态框 -->
-    <div class="modal fade" id="importModal" tabindex="-1">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">导入配置</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="text-muted mb-3">选择导入方式：</p>
-                    <div class="d-grid gap-2">
-                        <button class="btn btn-outline-primary" onclick="document.getElementById('importFile').click()">
-                            从文件导入
-                        </button>
-                        <input type="file" id="importFile" accept=".json,.txt" style="display: none;" onchange="scheduleManager.importFromFile(event)">
-                        <button class="btn btn-outline-success" onclick="scheduleManager.importFromClipboard()">
-                            从剪贴板导入
-                        </button>
-                    </div>
-                    <div class="mt-3">
-                        <textarea class="form-control" id="importTextarea" rows="4" placeholder="或直接粘贴配置字符串..."></textarea>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                    <button type="button" class="btn btn-primary" onclick="scheduleManager.importFromTextarea()">导入</button>
-                </div>
-            </div>
+    <section class="stats-strip" aria-label="本周统计">
+      <div><span>本周课程</span><strong id="statCourses">0 <small>节</small></strong></div>
+      <div><span>课程时长</span><strong id="statHours">0 <small>小时</small></strong></div>
+      <div><span>最忙的一天</span><strong id="statBusiest">—</strong></div>
+      <div><span>空闲白天</span><strong id="statFree">0 <small>天</small></strong></div>
+    </section>
+
+    <section class="schedule-section" id="schedule" aria-labelledby="scheduleTitle">
+      <div class="section-heading">
+        <div><p class="section-index">01 / TIMETABLE</p><h2 id="scheduleTitle">我的课程表</h2></div>
+        <button class="button button-accent" type="button" data-add-course><svg><use href="#i-plus"/></svg>添加课程</button>
+      </div>
+
+      <div class="schedule-toolbar">
+        <div class="week-switcher" aria-label="周次切换">
+          <button type="button" class="icon-button" id="prevWeek" aria-label="上一周"><svg><use href="#i-back"/></svg></button>
+          <label><span class="visually-hidden">选择周次</span><select id="weekSelect"></select></label>
+          <button type="button" class="icon-button" id="nextWeek" aria-label="下一周"><svg><use href="#i-next"/></svg></button>
+          <button type="button" class="text-button" id="currentWeekButton">回到本周</button>
         </div>
-    </div>
+        <div class="filter-tools">
+          <label class="search-field"><svg><use href="#i-search"/></svg><span class="visually-hidden">搜索课程</span><input id="courseSearch" type="search" placeholder="搜索课程、教师或地点" autocomplete="off"></label>
+          <label><span class="visually-hidden">周次筛选</span><select id="weekModeFilter"><option value="all">全部周次</option><option value="odd">只看单周</option><option value="even">只看双周</option></select></label>
+        </div>
+      </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="script.js"></script>
+      <div class="calendar-notice" id="calendarNotice" hidden></div>
+      <div class="week-strip" id="weekStrip" aria-label="选择星期"></div>
+
+      <div class="table-card desktop-schedule">
+        <div class="table-scroll" tabindex="0" aria-label="课程表，可横向滚动">
+          <table class="schedule-table">
+            <thead><tr id="scheduleHead"><th scope="col">节次 / 时间</th></tr></thead>
+            <tbody id="scheduleBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="mobile-schedule">
+        <div class="day-tabs" id="dayTabs" role="tablist" aria-label="选择星期"></div>
+        <div class="mobile-day-heading"><div><span id="mobileDayLabel">星期一</span><strong id="mobileDayDate">—</strong></div><span id="mobileCourseCount">0 节课</span></div>
+        <div class="mobile-course-list" id="mobileCourseList" role="tabpanel"></div>
+      </div>
+      <div class="schedule-empty" id="scheduleEmpty" hidden><span>Nothing here yet.</span><h3>这一周还没有匹配的课程</h3><p>换个关键词，或者添加第一节课。</p><button class="button button-dark" type="button" data-add-course><svg><use href="#i-plus"/></svg>添加课程</button></div>
+      <div class="orphan-panel" id="orphanPanel" hidden></div>
+      <p class="table-hint"><span>提示</span> 点击课程可编辑详情；桌面端可横向滚动，移动端按天查看。</p>
+    </section>
+
+    <section class="manage-section" id="manage" aria-labelledby="manageTitle">
+      <div class="section-heading"><div><p class="section-index">02 / WORKSPACE</p><h2 id="manageTitle">管理与分享</h2></div><p class="section-description">数据只保存在当前浏览器。定期备份，换设备时也能带走整个课表。</p></div>
+      <div class="manage-grid">
+        <button class="manage-card" type="button" data-open-settings><span class="manage-icon"><svg><use href="#i-settings"/></svg></span><span><small>TIME SETTINGS</small><strong>时间与周次设置</strong><p>上课节次、午休、晚饭、晚自习和学期日历。</p></span><svg class="manage-arrow"><use href="#i-arrow"/></svg></button>
+        <button class="manage-card" type="button" data-open-library><span class="manage-icon"><svg><use href="#i-book"/></svg></span><span><small>COURSE LIBRARY</small><strong>预选课程库 <em id="libraryCount">0</em></strong><p>保存常用课程，快速添加到每周课表。</p></span><svg class="manage-arrow"><use href="#i-arrow"/></svg></button>
+        <button class="manage-card" type="button" id="exportIcsButton"><span class="manage-icon"><svg><use href="#i-calendar"/></svg></span><span><small>CALENDAR EXPORT</small><strong>导出到日历</strong><p>生成 .ics 文件，导入系统日历并设置提醒。</p></span><svg class="manage-arrow"><use href="#i-arrow"/></svg></button>
+        <button class="manage-card" type="button" id="backupButton"><span class="manage-icon"><svg><use href="#i-download"/></svg></span><span><small>BACKUP</small><strong>备份与分享</strong><p>下载 JSON、复制配置或生成分享链接。</p></span><svg class="manage-arrow"><use href="#i-arrow"/></svg></button>
+        <button class="manage-card" type="button" data-open-import><span class="manage-icon"><svg><use href="#i-upload"/></svg></span><span><small>RESTORE</small><strong>导入课表</strong><p>从文件、剪贴板或配置字符串恢复数据。</p></span><svg class="manage-arrow"><use href="#i-arrow"/></svg></button>
+        <a class="manage-card manage-home" href="../"><span class="manage-icon"><svg><use href="#i-back"/></svg></span><span><small>BACK HOME</small><strong>返回个人主页</strong><p>继续看看其他项目和小工具。</p></span><svg class="manage-arrow"><use href="#i-arrow"/></svg></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer shell"><span>SMART SCHEDULE / LOCAL FIRST</span><span>按自己的节奏，上好每一节课。</span></footer>
+
+  <div class="modal fade" id="courseModal" tabindex="-1" aria-labelledby="courseModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><form class="modal-content app-modal" id="courseForm">
+      <div class="modal-header app-modal-header"><div><p class="section-index" id="courseModalKicker">NEW COURSE</p><h2 class="modal-title" id="courseModalTitle">添加课程</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body">
+        <input type="hidden" id="courseKey">
+        <div class="form-grid">
+          <label class="field field-full"><span>课程名称 <b>*</b></span><input id="courseName" maxlength="100" required placeholder="例如：高等数学"></label>
+          <label class="field"><span>授课教师</span><input id="courseTeacher" maxlength="100" placeholder="教师姓名"></label>
+          <label class="field"><span>上课地点</span><input id="courseLocation" maxlength="100" placeholder="例如：博学楼 A203"></label>
+          <label class="field"><span>星期</span><select id="courseDay" required></select></label>
+          <label class="field"><span>节次</span><select id="courseTime" required></select></label>
+          <label class="field"><span>上课周次</span><select id="courseWeekMode"><option value="all">每周</option><option value="odd">单周</option><option value="even">双周</option></select></label>
+          <label class="field"><span>从预选课程填充</span><select id="coursePreset"><option value="">手动填写</option></select></label>
+          <fieldset class="field field-full color-field"><legend>课程颜色</legend><div id="courseColors"></div></fieldset>
+          <label class="field field-full"><span>备注</span><textarea id="courseDescription" rows="3" maxlength="500" placeholder="教材、教室变动或其他提醒"></textarea></label>
+        </div>
+        <div class="inline-alert" id="courseConflict" hidden></div>
+      </div>
+      <div class="modal-footer app-modal-footer"><button type="button" class="button button-danger-ghost" id="deleteCourseButton" hidden>删除课程</button><span class="modal-footer-spacer"></span><button type="button" class="button button-ghost" data-bs-dismiss="modal">取消</button><button type="submit" class="button button-dark"><svg><use href="#i-check"/></svg><span id="courseSubmitLabel">保存课程</span></button></div>
+    </form></div>
+  </div>
+
+  <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg"><form class="modal-content app-modal" id="settingsForm">
+      <div class="modal-header app-modal-header"><div><p class="section-index">TIME & CALENDAR</p><h2 class="modal-title" id="settingsModalTitle">时间与周次设置</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body">
+        <div class="settings-section"><div class="settings-section-title"><span>01</span><div><h3>学期日历</h3><p>填写开学日期后启用当前周次和单双周。</p></div></div><div class="form-grid">
+          <label class="field"><span>开学第一周的周一</span><input type="date" id="semesterStartDate"></label>
+          <label class="field"><span>学期总周数</span><input type="number" id="totalWeeks" min="1" max="30" step="1"></label>
+        </div></div>
+        <div class="settings-section"><div class="settings-section-title"><span>02</span><div><h3>白天课程</h3><p>自动跳过午休和晚饭时间，避免节次重叠。</p></div></div><div class="form-grid">
+          <label class="field"><span>上课时间</span><input type="time" id="startTime" required></label><label class="field"><span>下课时间</span><input type="time" id="endTime" required></label>
+          <label class="field"><span>每节课时长（分钟）</span><input type="number" id="duration" min="1" max="240" required></label><label class="field"><span>课间休息（分钟）</span><input type="number" id="breakTime" min="0" max="120" required></label>
+          <label class="field"><span>每日最大节数</span><input type="number" id="maxClasses" min="1" max="20" required></label>
+          <label class="field"><span>午休</span><span class="input-pair"><input type="time" id="lunchStart" aria-label="午休开始"><i>至</i><input type="time" id="lunchEnd" aria-label="午休结束"></span></label>
+          <label class="field"><span>晚饭</span><span class="input-pair"><input type="time" id="dinnerStartTime" aria-label="晚饭开始"><i>至</i><input type="time" id="dinnerEndTime" aria-label="晚饭结束"></span></label>
+        </div></div>
+        <div class="settings-section"><div class="settings-section-title"><span>03</span><div><h3>晚自习</h3><p>独立生成晚自习节次，不计入白天节数。</p></div></div><div class="form-grid">
+          <label class="field"><span>晚自习时间</span><span class="input-pair"><input type="time" id="eveningStudyStartTime" aria-label="晚自习开始"><i>至</i><input type="time" id="eveningStudyEndTime" aria-label="晚自习结束"></span></label>
+          <label class="field"><span>最大节数</span><input type="number" id="maxEveningClasses" min="1" max="10" required></label>
+          <label class="field"><span>每节时长（分钟）</span><input type="number" id="eveningStudyDuration" min="1" max="240" required></label><label class="field"><span>课间休息（分钟）</span><input type="number" id="eveningStudyBreak" min="0" max="120" required></label>
+        </div></div>
+        <div class="time-preview"><span>节次预览</span><div id="timeSlotPreview"></div></div>
+        <div class="inline-alert" id="settingsError" hidden></div>
+      </div>
+      <div class="modal-footer app-modal-footer"><button type="button" class="button button-ghost" data-bs-dismiss="modal">取消</button><button type="submit" class="button button-dark"><svg><use href="#i-check"/></svg>保存设置</button></div>
+    </form></div>
+  </div>
+
+  <div class="modal fade" id="libraryModal" tabindex="-1" aria-labelledby="libraryModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content app-modal">
+      <div class="modal-header app-modal-header"><div><p class="section-index">COURSE LIBRARY</p><h2 class="modal-title" id="libraryModalTitle">预选课程库</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body">
+        <div class="library-layout">
+          <div class="library-list-panel"><label class="search-field"><svg><use href="#i-search"/></svg><input id="librarySearch" type="search" placeholder="搜索课程库" aria-label="搜索课程库"></label><div id="libraryList" class="library-list"></div></div>
+          <form id="presetForm" class="library-form"><h3 id="presetFormTitle">添加预选课程</h3><input type="hidden" id="presetId">
+            <div class="form-grid"><label class="field field-full"><span>课程名称 <b>*</b></span><input id="presetName" maxlength="100" required></label><label class="field"><span>教师</span><input id="presetTeacher" maxlength="100"></label><label class="field"><span>地点</span><input id="presetLocation" maxlength="100"></label><label class="field field-full"><span>备注</span><textarea id="presetDescription" rows="2" maxlength="500"></textarea></label><label class="field field-full"><span>课程颜色</span><input type="color" id="presetColor" value="#b9d45b"></label></div>
+            <div class="form-actions"><button type="button" class="button button-ghost" id="cancelPresetEdit" hidden>取消编辑</button><button type="submit" class="button button-dark" id="presetSubmitLabel">保存课程</button></div>
+          </form>
+        </div>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content app-modal">
+      <div class="modal-header app-modal-header"><div><p class="section-index">RESTORE SCHEDULE</p><h2 class="modal-title" id="importModalTitle">导入课表</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body"><p class="modal-intro">导入前会自动下载当前课表备份。支持旧版配置、gzip 字符串和 JSON 文件。</p>
+        <button class="upload-zone" type="button" id="chooseImportFile"><svg><use href="#i-upload"/></svg><strong>选择 JSON 或 TXT 文件</strong><span>也可以直接粘贴配置内容</span></button><input type="file" id="importFile" accept=".json,.txt" hidden>
+        <label class="field"><span>配置内容</span><textarea id="importTextarea" rows="7" placeholder="粘贴配置字符串或 JSON..."></textarea></label>
+        <div class="inline-alert" id="importError" hidden></div>
+      </div>
+      <div class="modal-footer app-modal-footer"><button type="button" class="button button-ghost" id="pasteImportButton">从剪贴板粘贴</button><button type="button" class="button button-dark" id="confirmImportButton"><svg><use href="#i-upload"/></svg>验证并导入</button></div>
+    </div></div>
+  </div>
+
+  <div class="modal fade" id="exportModal" tabindex="-1" aria-labelledby="exportModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content app-modal">
+      <div class="modal-header app-modal-header"><div><p class="section-index">BACKUP & SHARE</p><h2 class="modal-title" id="exportModalTitle">备份与分享</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+      <div class="modal-body"><p class="modal-intro">备份包含时间设置、课程和预选课程库。分享链接会直接携带课表数据。</p>
+        <div class="export-actions"><button type="button" class="button button-dark" id="downloadJsonButton"><svg><use href="#i-download"/></svg>下载 JSON 备份</button><button type="button" class="button button-accent" id="copyCompressedButton"><svg><use href="#i-check"/></svg>复制压缩配置</button><button type="button" class="button button-ghost" id="copyShareLinkButton"><svg><use href="#i-arrow"/></svg>复制分享链接</button></div>
+        <label class="field"><span>压缩配置</span><textarea id="exportTextarea" rows="5" readonly placeholder="点击“复制压缩配置”生成"></textarea></label>
+        <label class="field"><span>分享链接</span><textarea id="shareLinkTextarea" rows="3" readonly placeholder="点击“复制分享链接”生成"></textarea></label>
+        <div class="inline-alert" id="exportNotice" hidden></div>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script type="module" src="script.js?v=4"></script>
 </body>
 </html>

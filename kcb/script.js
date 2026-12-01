@@ -1,1253 +1,929 @@
-class ScheduleManager {
-    constructor() {
-        this.settings = this.loadSettings();
-        this.courses = this.loadCourses();
-        this.presetCourses = this.loadPresetCourses();
-        this.currentTimeSlot = null;
-        this.countdownInterval = null;
-        this.init();
-    }
+import {
+  COURSE_COLORS, DEFAULT_SETTINGS, WEEKDAY_NAMES, WEEKDAY_SHORT,
+  addDays, buildIcs, courseMatchesWeek, detectConflict, formatCountdown,
+  generateTimeSlots, getCoursesForDay, getCurrentCourse, getNextCourse,
+  getTimeStatus, getWeekInfo, localDateString, normalizeConfig,
+  normalizeSettings, startOfWeek, timeToMinutes, validateSettings, weekModeLabel,
+} from './schedule-core.js'
 
-    init() {
-        this.checkUrlConfig();
-        this.updateSettingsDisplay();
-        this.updateSettingsForm();
-        this.generateTimeSlots();
-        this.renderReadOnlySchedule();
-        this.renderEditableSchedule();
-        this.renderPresetCoursesTableInSettings();
-        this.updatePresetCourseSelect();
-        this.updateCurrentStatus();
-        this.startCountdown();
-        this.bindEvents();
-    }
+const STORAGE_KEYS = { settings: 'scheduleSettings', courses: 'courses', presets: 'presetCourses' }
 
-    loadSettings() {
-        const saved = localStorage.getItem('scheduleSettings');
-        return saved ? JSON.parse(saved) : {
-            startTime: '08:00',
-            endTime: '17:00',
-            classDuration: 45,
-            breakDuration: 10,
-            lunchStartTime: '12:00',
-            lunchEndTime: '13:30',
-            maxClasses: 8,
-            dinnerStartTime: '17:30',
-            dinnerEndTime: '18:30',
-            eveningStudyStartTime: '19:00',
-            eveningStudyEndTime: '21:00',
-            eveningStudyDuration: 45,
-            eveningStudyBreak: 10,
-            maxEveningClasses: 3
-        };
-    }
-
-    saveSettings() {
-        localStorage.setItem('scheduleSettings', JSON.stringify(this.settings));
-        this.updateSettingsDisplay();
-        this.updateSettingsForm();
-        this.generateTimeSlots();
-        this.renderReadOnlySchedule();
-        this.renderEditableSchedule();
-        this.updateCurrentStatus();
-    }
-
-    loadCourses() {
-        const saved = localStorage.getItem('courses');
-        return saved ? JSON.parse(saved) : {};
-    }
-
-    saveCourses() {
-        localStorage.setItem('courses', JSON.stringify(this.courses));
-        this.renderReadOnlySchedule();
-        this.renderEditableSchedule();
-        this.updateCurrentStatus();
-    }
-
-    loadPresetCourses() {
-        const saved = localStorage.getItem('presetCourses');
-        return saved ? JSON.parse(saved) : [];
-    }
-
-    savePresetCourses() {
-        localStorage.setItem('presetCourses', JSON.stringify(this.presetCourses));
-        this.renderPresetCoursesTableInSettings();
-        this.updatePresetCourseSelect();
-        this.updateBoundCourses();
-    }
-
-    // 更新绑定了预选课程的课程
-    updateBoundCourses() {
-        let hasChanges = false;
-        
-        // 创建预选课程 ID 到课程数据的映射
-        const presetMap = new Map();
-        this.presetCourses.forEach(preset => {
-            presetMap.set(preset.id, preset);
-        });
-        
-        // 遍历所有课程，更新绑定的课程
-        for (const key in this.courses) {
-            const course = this.courses[key];
-            if (course.presetId) {
-                const preset = presetMap.get(course.presetId);
-                if (preset) {
-                    // 更新课程数据（保留原始绑定）
-                    course.name = preset.name;
-                    course.teacher = preset.teacher;
-                    course.location = preset.location;
-                    course.color = preset.color;
-                    course.description = preset.description;
-                    hasChanges = true;
-                } else {
-                    // 预选课程已被删除，移除绑定
-                    delete course.presetId;
-                    hasChanges = true;
-                }
-            }
-        }
-        
-        if (hasChanges) {
-            localStorage.setItem('courses', JSON.stringify(this.courses));
-            this.renderReadOnlySchedule();
-            this.renderEditableSchedule();
-            this.updateCurrentStatus();
-        }
-    }
-
-    updateSettingsDisplay() {
-        document.getElementById('classStartTime').textContent = this.settings.startTime;
-        document.getElementById('classEndTime').textContent = this.settings.endTime;
-        document.getElementById('classDuration').textContent = this.settings.classDuration;
-        document.getElementById('breakDuration').textContent = this.settings.breakDuration;
-        document.getElementById('lunchStartTime').textContent = this.settings.lunchStartTime;
-        document.getElementById('lunchEndTime').textContent = this.settings.lunchEndTime;
-        document.getElementById('maxClassesDisplay').textContent = this.settings.maxClasses;
-        document.getElementById('dinnerTimeDisplay').textContent = `${this.settings.dinnerStartTime}-${this.settings.dinnerEndTime}`;
-        document.getElementById('eveningStudyTimeDisplay').textContent = `${this.settings.eveningStudyStartTime}-${this.settings.eveningStudyEndTime}`;
-        document.getElementById('eveningStudyDurationDisplay').textContent = this.settings.eveningStudyDuration;
-        document.getElementById('eveningStudyBreakDisplay').textContent = this.settings.eveningStudyBreak;
-        document.getElementById('maxEveningClassesDisplay').textContent = this.settings.maxEveningClasses;
-    }
-
-    updateSettingsForm() {
-        document.getElementById('startTime').value = this.settings.startTime;
-        document.getElementById('endTime').value = this.settings.endTime;
-        document.getElementById('duration').value = this.settings.classDuration;
-        document.getElementById('breakTime').value = this.settings.breakDuration;
-        document.getElementById('lunchStart').value = this.settings.lunchStartTime;
-        document.getElementById('lunchEnd').value = this.settings.lunchEndTime;
-        document.getElementById('maxClasses').value = this.settings.maxClasses;
-        
-        // 安全地更新新添加的元素
-        const dinnerStart = document.getElementById('dinnerStartTime');
-        const dinnerEnd = document.getElementById('dinnerEndTime');
-        const eveningStudyStart = document.getElementById('eveningStudyStartTime');
-        const eveningStudyEnd = document.getElementById('eveningStudyEndTime');
-        const eveningDuration = document.getElementById('eveningStudyDuration');
-        const eveningBreak = document.getElementById('eveningStudyBreak');
-        const maxEvening = document.getElementById('maxEveningClasses');
-        
-        if (dinnerStart) dinnerStart.value = this.settings.dinnerStartTime;
-        if (dinnerEnd) dinnerEnd.value = this.settings.dinnerEndTime;
-        if (eveningStudyStart) eveningStudyStart.value = this.settings.eveningStudyStartTime;
-        if (eveningStudyEnd) eveningStudyEnd.value = this.settings.eveningStudyEndTime;
-        if (eveningDuration) eveningDuration.value = this.settings.eveningStudyDuration;
-        if (eveningBreak) eveningBreak.value = this.settings.eveningStudyBreak;
-        if (maxEvening) maxEvening.value = this.settings.maxEveningClasses;
-    }
-
-    generateTimeSlots() {
-        const start = this.timeToMinutes(this.settings.startTime);
-        const end = this.timeToMinutes(this.settings.endTime);
-        const classDuration = this.settings.classDuration;
-        const breakDuration = this.settings.breakDuration;
-        const lunchStart = this.timeToMinutes(this.settings.lunchStartTime);
-        const lunchEnd = this.timeToMinutes(this.settings.lunchEndTime);
-        const maxClasses = this.settings.maxClasses;
-        
-        // 晚自习相关设置
-        const eveningStudyStart = this.timeToMinutes(this.settings.eveningStudyStartTime);
-        const eveningStudyEnd = this.timeToMinutes(this.settings.eveningStudyEndTime);
-        const eveningStudyDuration = this.settings.eveningStudyDuration;
-        const eveningStudyBreak = this.settings.eveningStudyBreak;
-        const maxEveningClasses = this.settings.maxEveningClasses;
-        
-        this.timeSlots = [];
-        
-        // 生成白天课程时间段
-        let currentTime = start;
-        let classCount = 0;
-        
-        while (currentTime + classDuration <= end && classCount < maxClasses) {
-            // 检查是否与午休时间冲突
-            const slotEnd = currentTime + classDuration;
-            
-            // 如果当前时间段会与午休重叠，跳到午休结束后
-            if (currentTime < lunchEnd && slotEnd > lunchStart) {
-                currentTime = lunchEnd;
-                // 不增加classCount，因为这一节被跳过了
-                continue;
-            }
-            
-            const slotStart = this.minutesToTime(currentTime);
-            const slotEndStr = this.minutesToTime(slotEnd);
-            
-            this.timeSlots.push({
-                start: slotStart,
-                end: slotEndStr,
-                startMinutes: currentTime,
-                endMinutes: slotEnd,
-                type: 'day'
-            });
-            
-            currentTime += classDuration + breakDuration;
-            classCount++;
-        }
-        
-        // 生成晚自习时间段
-        currentTime = eveningStudyStart;
-        let eveningClassCount = 0;
-        
-        while (currentTime + eveningStudyDuration <= eveningStudyEnd && eveningClassCount < maxEveningClasses) {
-            const slotStart = this.minutesToTime(currentTime);
-            const slotEndStr = this.minutesToTime(currentTime + eveningStudyDuration);
-            
-            this.timeSlots.push({
-                start: slotStart,
-                end: slotEndStr,
-                startMinutes: currentTime,
-                endMinutes: currentTime + eveningStudyDuration,
-                type: 'evening'
-            });
-            
-            currentTime += eveningStudyDuration + eveningStudyBreak;
-            eveningClassCount++;
-        }
-
-        this.updateCourseTimeOptions();
-    }
-
-    updateCourseTimeOptions() {
-        const select = document.getElementById('courseTime');
-        select.innerHTML = '';
-        
-        this.timeSlots.forEach((slot, index) => {
-            const option = document.createElement('option');
-            option.value = index;
-            const periodText = slot.type === 'evening' ? '晚自习' : '白天';
-            option.textContent = `第${index + 1}节 (${periodText}) ${slot.start}-${slot.end}`;
-            select.appendChild(option);
-        });
-    }
-
-    showAddCourse(day, timeIndex) {
-        document.getElementById('courseDay').value = day;
-        document.getElementById('courseTime').value = timeIndex;
-        
-        const modal = new bootstrap.Modal(document.getElementById('courseModal'));
-        modal.show();
-    }
-
-    addCourse(courseData) {
-        const key = `${courseData.day}-${courseData.timeIndex}`;
-        const course = {
-            name: courseData.name,
-            teacher: courseData.teacher,
-            location: courseData.location,
-            color: courseData.color,
-            description: courseData.description
-        };
-        
-        // 如果从预选课程添加，保存绑定信息
-        if (courseData.presetId) {
-            course.presetId = courseData.presetId;
-        }
-        
-        this.courses[key] = course;
-        this.saveCourses();
-    }
-
-    removeCourse(day, timeIndex) {
-        const key = `${day}-${timeIndex}`;
-        delete this.courses[key];
-        this.saveCourses();
-    }
-
-    updateCurrentStatus() {
-        const now = new Date();
-        const currentDay = now.getDay() === 0 ? 7 : now.getDay();
-        const currentMinutes = now.getHours() * 60 + now.getMinutes();
-        
-        // 检查当前时间段状态
-        const timeStatus = this.getCurrentTimeStatus(currentMinutes);
-        
-        let currentCourse = null;
-        let nextCourse = null;
-        let currentTimeSlot = null;
-        
-        // 查找当前课程和下节课
-        for (let i = 0; i < this.timeSlots.length; i++) {
-            const slot = this.timeSlots[i];
-            
-            if (currentMinutes >= slot.startMinutes && currentMinutes < slot.endMinutes) {
-                currentTimeSlot = slot;
-                const courseKey = `${currentDay}-${i}`;
-                currentCourse = this.courses[courseKey];
-            }
-            
-            if (currentMinutes < slot.startMinutes) {
-                const courseKey = `${currentDay}-${i}`;
-                if (this.courses[courseKey]) {
-                    nextCourse = this.courses[courseKey];
-                    nextCourse.timeSlot = slot;
-                    break;
-                }
-            }
-        }
-        
-        this.displayCurrentStatus(currentCourse, currentTimeSlot, timeStatus);
-        this.displayNextCourse(nextCourse);
-        this.currentTimeSlot = currentTimeSlot;
-    }
-
-    getCurrentTimeStatus(currentMinutes) {
-        const lunchStart = this.timeToMinutes(this.settings.lunchStartTime);
-        const lunchEnd = this.timeToMinutes(this.settings.lunchEndTime);
-        const dinnerStart = this.timeToMinutes(this.settings.dinnerStartTime);
-        const dinnerEnd = this.timeToMinutes(this.settings.dinnerEndTime);
-        const eveningStudyStart = this.timeToMinutes(this.settings.eveningStudyStartTime);
-        const eveningStudyEnd = this.timeToMinutes(this.settings.eveningStudyEndTime);
-        const dayEnd = this.timeToMinutes(this.settings.endTime);
-        
-        // 检查是否在午休时间
-        if (currentMinutes >= lunchStart && currentMinutes < lunchEnd) {
-            return {
-                type: 'lunch',
-                name: '午休时间',
-                startTime: this.settings.lunchStartTime,
-                endTime: this.settings.lunchEndTime,
-                startMinutes: lunchStart,
-                endMinutes: lunchEnd
-            };
-        }
-        
-        // 检查是否在晚饭时间
-        if (currentMinutes >= dinnerStart && currentMinutes < dinnerEnd) {
-            return {
-                type: 'dinner',
-                name: '晚饭时间',
-                startTime: this.settings.dinnerStartTime,
-                endTime: this.settings.dinnerEndTime,
-                startMinutes: dinnerStart,
-                endMinutes: dinnerEnd
-            };
-        }
-        
-        // 检查是否在晚自习时间
-        if (currentMinutes >= eveningStudyStart && currentMinutes < eveningStudyEnd) {
-            return {
-                type: 'evening',
-                name: '晚自习时间',
-                startTime: this.settings.eveningStudyStartTime,
-                endTime: this.settings.eveningStudyEndTime,
-                startMinutes: eveningStudyStart,
-                endMinutes: eveningStudyEnd
-            };
-        }
-        
-        // 检查是否在课程时间段内
-        for (let i = 0; i < this.timeSlots.length; i++) {
-            const slot = this.timeSlots[i];
-            if (currentMinutes >= slot.startMinutes && currentMinutes < slot.endMinutes) {
-                return {
-                    type: 'class',
-                    name: '课程时间',
-                    timeSlot: slot
-                };
-            }
-        }
-        
-        // 检查是否在课间休息时间
-        for (let i = 0; i < this.timeSlots.length - 1; i++) {
-            const currentSlot = this.timeSlots[i];
-            const nextSlot = this.timeSlots[i + 1];
-            if (currentMinutes >= currentSlot.endMinutes && currentMinutes < nextSlot.startMinutes) {
-                return {
-                    type: 'break',
-                    name: '课间休息',
-                    startTime: this.minutesToTime(currentSlot.endMinutes),
-                    endTime: this.minutesToTime(nextSlot.startMinutes),
-                    startMinutes: currentSlot.endMinutes,
-                    endMinutes: nextSlot.startMinutes
-                };
-            }
-        }
-        
-        // 检查是否已放学
-        if (currentMinutes >= dayEnd && currentMinutes < eveningStudyStart) {
-            return {
-                type: 'afterSchool',
-                name: '放学时间',
-                startTime: this.settings.endTime,
-                endTime: this.settings.eveningStudyStartTime,
-                startMinutes: dayEnd,
-                endMinutes: eveningStudyStart
-            };
-        }
-        
-        // 其他时间
-        return {
-            type: 'other',
-            name: '课外时间',
-            startTime: '00:00',
-            endTime: '23:59',
-            startMinutes: 0,
-            endMinutes: 1439
-        };
-    }
-
-    displayCurrentStatus(course, timeSlot, timeStatus) {
-        const container = document.getElementById('currentCourse');
-        
-        if (timeStatus.type === 'class' && course && timeSlot) {
-            // 正在上课
-            container.innerHTML = `
-                <h6 class="text-primary">${course.name}</h6>
-                <p class="mb-1"><strong>时间：</strong>${timeSlot.start} - ${timeSlot.end}</p>
-                <p class="mb-1"><strong>教师：</strong>${course.teacher || '未指定'}</p>
-                <p class="mb-0"><strong>地点：</strong>${course.location || '未指定'}</p>
-            `;
-        } else if (timeStatus.type === 'class' && !course) {
-            // 课程时间但无课程
-            container.innerHTML = `
-                <h6 class="text-warning">空闲时间</h6>
-                <p class="mb-1"><strong>时间：</strong>${timeStatus.timeSlot.start} - ${timeStatus.timeSlot.end}</p>
-                <p class="mb-0 text-muted">此时间段暂无课程安排</p>
-            `;
-        } else {
-            // 其他时间段
-            let statusClass = 'text-info';
-            let statusIcon = '';
-            
-            switch (timeStatus.type) {
-                case 'break':
-                    statusClass = 'text-success';
-                    statusIcon = '☕';
-                    break;
-                case 'lunch':
-                    statusClass = 'text-warning';
-                    statusIcon = '🍱';
-                    break;
-                case 'dinner':
-                    statusClass = 'text-danger';
-                    statusIcon = '🍽️';
-                    break;
-                case 'evening':
-                    statusClass = 'text-primary';
-                    statusIcon = '📚';
-                    break;
-                case 'afterSchool':
-                    statusClass = 'text-secondary';
-                    statusIcon = '🏠';
-                    break;
-                default:
-                    statusClass = 'text-muted';
-                    statusIcon = '⏰';
-            }
-            
-            container.innerHTML = `
-                <h6 class="${statusClass}">${statusIcon} ${timeStatus.name}</h6>
-                <p class="mb-1"><strong>时间：</strong>${timeStatus.startTime} - ${timeStatus.endTime}</p>
-                <p class="mb-0">${this.getTimeStatusDescription(timeStatus)}</p>
-            `;
-        }
-    }
-
-    getTimeStatusDescription(timeStatus) {
-        switch (timeStatus.type) {
-            case 'break':
-                return '课间休息，准备下一节课';
-            case 'lunch':
-                return '午休时间，注意休息';
-            case 'dinner':
-                return '晚饭时间，补充能量';
-            case 'evening':
-                return '晚自习时间，专注学习';
-            case 'afterSchool':
-                return '放学时间，今日课程已结束';
-            default:
-                return '课外时间';
-        }
-    }
-
-    displayNextCourse(course) {
-        const container = document.getElementById('nextCourse');
-        
-        if (course && course.timeSlot) {
-            container.innerHTML = `
-                <h6 class="text-success">${course.name}</h6>
-                <p class="mb-1"><strong>时间：</strong>${course.timeSlot.start} - ${course.timeSlot.end}</p>
-                <p class="mb-1"><strong>教师：</strong>${course.teacher || '未指定'}</p>
-                <p class="mb-0"><strong>地点：</strong>${course.location || '未指定'}</p>
-            `;
-        } else {
-            container.innerHTML = '<p class="text-muted">暂无课程</p>';
-        }
-    }
-
-    startCountdown() {
-        if (this.countdownInterval) {
-            clearInterval(this.countdownInterval);
-        }
-        
-        this.updateCountdown();
-        this.countdownInterval = setInterval(() => {
-            this.updateCountdown();
-            this.updateCurrentStatus();
-        }, 1000);
-    }
-
-    updateCountdown() {
-        const countdownElement = document.getElementById('countdown');
-        const now = new Date();
-        const currentMinutes = now.getHours() * 60 + now.getMinutes();
-        const currentSeconds = now.getSeconds();
-        
-        // 获取当前时间段状态
-        const timeStatus = this.getCurrentTimeStatus(currentMinutes);
-        let endTime = 0;
-        
-        // 根据不同的时间段类型确定结束时间
-        switch (timeStatus.type) {
-            case 'class':
-                if (timeStatus.timeSlot) {
-                    endTime = timeStatus.timeSlot.endMinutes;
-                }
-                break;
-            case 'break':
-            case 'lunch':
-            case 'dinner':
-            case 'evening':
-            case 'afterSchool':
-                endTime = timeStatus.endMinutes;
-                break;
-            default:
-                // 对于其他时间，显示到下一个整点
-                endTime = (Math.floor(currentMinutes / 60) + 1) * 60;
-        }
-        
-        if (endTime > 0) {
-            const totalRemainingSeconds = (endTime - currentMinutes) * 60 - currentSeconds;
-            
-            if (totalRemainingSeconds > 0) {
-                const hours = Math.floor(totalRemainingSeconds / 3600);
-                const minutes = Math.floor((totalRemainingSeconds % 3600) / 60);
-                const seconds = totalRemainingSeconds % 60;
-                countdownElement.textContent = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-                return;
-            }
-        }
-        
-        countdownElement.textContent = '00:00:00';
-    }
-
-    timeToMinutes(timeStr) {
-        const [hours, minutes] = timeStr.split(':').map(Number);
-        return hours * 60 + minutes;
-    }
-
-    minutesToTime(minutes) {
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-    }
-
-    async exportConfig() {
-        try {
-            // 使用紧凑格式（短键名）提高压缩率
-            const config = {
-                s: this.settings,
-                c: this.courses,
-                p: this.presetCourses
-            };
-            
-            const configStr = JSON.stringify(config);
-            const compressed = await this.compressString(configStr);
-            
-            // 复制到剪贴板
-            navigator.clipboard.writeText(compressed).then(() => {
-                this.showNotification('配置已复制到剪贴板！可直接粘贴分享', 'success');
-            }).catch(() => {
-                // 如果剪贴板API不可用，显示对话框
-                this.showExportDialog(compressed);
-            });
-        } catch (error) {
-            console.error('导出配置失败:', error);
-            this.showNotification('导出配置失败', 'error');
-        }
-    }
-
-    showExportDialog(compressed) {
-        const modal = document.createElement('div');
-        modal.className = 'modal fade';
-        modal.innerHTML = `
-            <div class="modal-dialog modal-lg">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title">导出配置</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p>请复制以下配置字符串：</p>
-                        <textarea class="form-control" rows="6" readonly>${compressed}</textarea>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
-                    </div>
-                </div>
-            </div>
-        `;
-        
-        document.body.appendChild(modal);
-        const bsModal = new bootstrap.Modal(modal);
-        bsModal.show();
-        
-        modal.addEventListener('hidden.bs.modal', () => {
-            document.body.removeChild(modal);
-        });
-    }
-
-    importFromFile(event) {
-        const file = event.target.files[0];
-        if (!file) return;
-        
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            const content = e.target.result.trim();
-            await this.processImportContent(content);
-            // 关闭模态框
-            const modal = bootstrap.Modal.getInstance(document.getElementById('importModal'));
-            if (modal) modal.hide();
-        };
-        
-        reader.onerror = () => {
-            this.showNotification('文件读取失败', 'error');
-        };
-        
-        reader.readAsText(file);
-        event.target.value = '';
-    }
-
-    async importFromClipboard() {
-        try {
-            const content = await navigator.clipboard.readText();
-            if (!content || !content.trim()) {
-                this.showNotification('剪贴板为空', 'error');
-                return;
-            }
-            await this.processImportContent(content.trim());
-            // 关闭模态框
-            const modal = bootstrap.Modal.getInstance(document.getElementById('importModal'));
-            if (modal) modal.hide();
-        } catch (error) {
-            console.error('读取剪贴板失败:', error);
-            this.showNotification('读取剪贴板失败，请手动粘贴到文本框', 'error');
-        }
-    }
-
-    async importFromTextarea() {
-        const content = document.getElementById('importTextarea').value.trim();
-        if (!content) {
-            this.showNotification('请输入配置字符串', 'error');
-            return;
-        }
-        await this.processImportContent(content);
-        document.getElementById('importTextarea').value = '';
-        // 关闭模态框
-        const modal = bootstrap.Modal.getInstance(document.getElementById('importModal'));
-        if (modal) modal.hide();
-    }
-
-    async processImportContent(content) {
-        try {
-            let config = null;
-            
-            // 尝试判断是压缩格式还是JSON格式
-            if (content.startsWith('{')) {
-                // JSON 格式
-                config = JSON.parse(content);
-            } else {
-                // 压缩格式
-                const decompressed = await this.decompressString(content);
-                config = JSON.parse(decompressed);
-            }
-            
-            // 解析配置（支持新旧两种格式）
-            const settings = config.s || config.settings;
-            const courses = config.c || config.courses;
-            const presetCourses = config.p || config.presetCourses;
-            
-            // 验证配置格式
-            if (!settings || !courses) {
-                throw new Error('配置文件格式不正确');
-            }
-            
-            // 确认导入
-            if (confirm('导入配置将覆盖当前所有设置、课程和预选课程，是否继续？')) {
-                // 导入设置
-                this.settings = { ...this.settings, ...settings };
-                this.saveSettings();
-                
-                // 导入课程
-                this.courses = courses;
-                this.saveCourses();
-                
-                // 导入预选课程
-                if (presetCourses) {
-                    this.presetCourses = presetCourses;
-                    this.savePresetCourses();
-                }
-                
-                // 重新初始化
-                this.updateSettingsDisplay();
-                this.updateSettingsForm();
-                this.generateTimeSlots();
-                this.renderReadOnlySchedule();
-                this.renderEditableSchedule();
-                this.renderPresetCoursesTableInSettings();
-                this.updatePresetCourseSelect();
-                this.updateCurrentStatus();
-                
-                this.showNotification('配置导入成功！', 'success');
-            }
-        } catch (error) {
-            console.error('导入配置失败:', error);
-            this.showNotification('导入配置失败：' + error.message, 'error');
-        }
-    }
-
-    renderReadOnlySchedule() {
-        const tbody = document.getElementById('readOnlyScheduleBody');
-        tbody.innerHTML = '';
-
-        this.timeSlots.forEach((slot, timeIndex) => {
-            const row = document.createElement('tr');
-            row.innerHTML = `<td class="fw-bold">${slot.start}-${slot.end}</td>`;
-            
-            for (let day = 1; day <= 7; day++) {
-                const courseKey = `${day}-${timeIndex}`;
-                const course = this.courses[courseKey];
-                
-                const cell = document.createElement('td');
-                
-                if (course) {
-                    const courseStyle = course.color ? `style="background: linear-gradient(135deg, ${course.color} 0%, ${course.color}dd 100%);"` : '';
-                    cell.innerHTML = `
-                        <div class="course-item p-2" ${courseStyle}>
-                            <div class="course-name fw-bold">${course.name}</div>
-                            <div class="course-teacher small">${course.teacher || ''}</div>
-                            <div class="course-location small">${course.location || ''}</div>
-                            ${course.description ? `<div class="course-description small text-muted">${course.description}</div>` : ''}
-                        </div>
-                    `;
-                } else {
-                    cell.innerHTML = '<span class="text-muted">-</span>';
-                }
-                
-                row.appendChild(cell);
-            }
-            
-            tbody.appendChild(row);
-        });
-    }
-
-    renderEditableSchedule() {
-        const tbody = document.getElementById('editableScheduleBody');
-        tbody.innerHTML = '';
-
-        this.timeSlots.forEach((slot, timeIndex) => {
-            const row = document.createElement('tr');
-            row.innerHTML = `<td class="fw-bold">${slot.start}-${slot.end}</td>`;
-            
-            for (let day = 1; day <= 7; day++) {
-                const courseKey = `${day}-${timeIndex}`;
-                const course = this.courses[courseKey];
-                
-                const cell = document.createElement('td');
-                cell.dataset.day = day;
-                cell.dataset.time = timeIndex;
-                
-                if (course) {
-                    const courseStyle = course.color ? `style="background: linear-gradient(135deg, ${course.color} 0%, ${course.color}dd 100%);"` : '';
-                    cell.innerHTML = `
-                        <div class="course-item" ${courseStyle}>
-                            <div class="course-name fw-bold">${course.name}</div>
-                            <div class="course-teacher small">${course.teacher || ''}</div>
-                            <div class="course-location small">${course.location || ''}</div>
-                            ${course.description ? `<div class="course-description small text-muted">${course.description}</div>` : ''}
-                            <button class="btn btn-sm btn-outline-light mt-1" onclick="scheduleManager.removeCourse(${day}, ${timeIndex})">删除</button>
-                        </div>
-                    `;
-                } else {
-                    cell.innerHTML = `<button class="btn btn-sm btn-outline-primary" onclick="scheduleManager.showAddCourse(${day}, ${timeIndex})">添加</button>`;
-                }
-                
-                row.appendChild(cell);
-            }
-            
-            tbody.appendChild(row);
-        });
-    }
-
-    renderPresetCoursesTableInSettings() {
-        const tbody = document.getElementById('presetCoursesTableInSettings');
-        if (!tbody) return;
-        
-        tbody.innerHTML = '';
-        
-        this.presetCourses.forEach((course, index) => {
-            const row = document.createElement('tr');
-            row.innerHTML = `
-                <td>${course.name}</td>
-                <td>${course.teacher || '-'}</td>
-                <td>${course.location || '-'}</td>
-                <td>
-                    <span class="badge" style="background-color: ${course.color || '#667eea'};">
-                        ${course.color || '#667eea'}
-                    </span>
-                </td>
-                <td>${course.description || '-'}</td>
-                <td>
-                    <button class="btn btn-sm btn-outline-primary me-1" onclick="scheduleManager.editPresetCourseInSettings(${index})">编辑</button>
-                    <button class="btn btn-sm btn-outline-danger" onclick="scheduleManager.deletePresetCourse(${index})">删除</button>
-                </td>
-            `;
-            tbody.appendChild(row);
-        });
-    }
-
-    updatePresetCourseSelect() {
-        const select = document.getElementById('presetCourseSelect');
-        if (!select) return;
-        
-        select.innerHTML = '<option value="">请选择预选课程...</option>';
-        
-        this.presetCourses.forEach((course, index) => {
-            const option = document.createElement('option');
-            option.value = index;
-            option.textContent = `${course.name} - ${course.teacher || '未指定教师'}`;
-            select.appendChild(option);
-        });
-    }
-
-    addPresetCourse(courseData) {
-        const course = {
-            name: courseData.name,
-            teacher: courseData.teacher,
-            location: courseData.location,
-            color: courseData.color,
-            description: courseData.description,
-            id: Date.now()
-        };
-        
-        this.presetCourses.push(course);
-        this.savePresetCourses();
-        this.showNotification('预选课程添加成功！', 'success');
-    }
-
-    editPresetCourseInSettings(index) {
-        const course = this.presetCourses[index];
-        if (!course) return;
-        
-        // 切换到预选课程选项卡
-        const presetTab = document.getElementById('preset-courses-tab');
-        const tab = new bootstrap.Tab(presetTab);
-        tab.show();
-        
-        // 填充表单
-        document.getElementById('presetCourseNameInSettings').value = course.name;
-        document.getElementById('presetCourseTeacherInSettings').value = course.teacher || '';
-        document.getElementById('presetCourseLocationInSettings').value = course.location || '';
-        document.getElementById('presetCourseColorInSettings').value = course.color || '#667eea';
-        document.getElementById('presetCourseDescriptionInSettings').value = course.description || '';
-        
-        // 展开表单
-        const form = document.getElementById('addPresetCourseFormInSettings');
-        const collapse = new bootstrap.Collapse(form, { show: true });
-        
-        // 更新表单提交行为为编辑模式
-        const formElement = document.getElementById('presetCourseFormInSettings');
-        formElement.dataset.editIndex = index;
-        
-        // 滚动到表单
-        setTimeout(() => {
-            form.scrollIntoView({ behavior: 'smooth' });
-        }, 200);
-    }
-
-    deletePresetCourse(index) {
-        const preset = this.presetCourses[index];
-        if (!preset) return;
-        
-        // 检查是否有课程绑定了这个预选课程
-        const boundCourses = [];
-        for (const key in this.courses) {
-            if (this.courses[key].presetId === preset.id) {
-                boundCourses.push(key);
-            }
-        }
-        
-        let message = '确定要删除这个预选课程吗？';
-        if (boundCourses.length > 0) {
-            message = `有 ${boundCourses.length} 节课程使用了此预选课程，删除后这些课程将变为自定义课程（不再与预选课程绑定）。确定删除？`;
-        }
-        
-        if (confirm(message)) {
-            // 解绑相关课程
-            boundCourses.forEach(key => {
-                delete this.courses[key].presetId;
-            });
-            if (boundCourses.length > 0) {
-                localStorage.setItem('courses', JSON.stringify(this.courses));
-            }
-            
-            this.presetCourses.splice(index, 1);
-            this.savePresetCourses();
-            this.showNotification('预选课程删除成功！', 'success');
-        }
-    }
-
-    showNotification(message, type = 'info') {
-        // 创建通知元素
-        const notification = document.createElement('div');
-        notification.className = `alert alert-${type === 'error' ? 'danger' : type} alert-dismissible fade show position-fixed`;
-        notification.style.cssText = 'top: 20px; right: 20px; z-index: 9999; min-width: 300px;';
-        notification.innerHTML = `
-            ${message}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        `;
-        
-        document.body.appendChild(notification);
-        
-        // 自动移除通知
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.parentNode.removeChild(notification);
-            }
-        }, 5000);
-    }
-
-    bindEvents() {
-        document.getElementById('saveSettings').addEventListener('click', () => {
-            try {
-                this.settings.startTime = document.getElementById('startTime').value;
-                this.settings.endTime = document.getElementById('endTime').value;
-                this.settings.classDuration = parseInt(document.getElementById('duration').value);
-                this.settings.breakDuration = parseInt(document.getElementById('breakTime').value);
-                this.settings.lunchStartTime = document.getElementById('lunchStart').value;
-                this.settings.lunchEndTime = document.getElementById('lunchEnd').value;
-                this.settings.maxClasses = parseInt(document.getElementById('maxClasses').value);
-                
-                // 检查新添加的元素是否存在
-                const dinnerStart = document.getElementById('dinnerStartTime');
-                const dinnerEnd = document.getElementById('dinnerEndTime');
-                const eveningStudyStart = document.getElementById('eveningStudyStartTime');
-                const eveningStudyEnd = document.getElementById('eveningStudyEndTime');
-                const eveningDuration = document.getElementById('eveningStudyDuration');
-                const eveningBreak = document.getElementById('eveningStudyBreak');
-                const maxEvening = document.getElementById('maxEveningClasses');
-                
-                if (dinnerStart) this.settings.dinnerStartTime = dinnerStart.value;
-                if (dinnerEnd) this.settings.dinnerEndTime = dinnerEnd.value;
-                if (eveningStudyStart) this.settings.eveningStudyStartTime = eveningStudyStart.value;
-                if (eveningStudyEnd) this.settings.eveningStudyEndTime = eveningStudyEnd.value;
-                if (eveningDuration) this.settings.eveningStudyDuration = parseInt(eveningDuration.value);
-                if (eveningBreak) this.settings.eveningStudyBreak = parseInt(eveningBreak.value);
-                if (maxEvening) this.settings.maxEveningClasses = parseInt(maxEvening.value);
-                
-                this.saveSettings();
-                bootstrap.Modal.getInstance(document.getElementById('settingsModal')).hide();
-            } catch (error) {
-                console.error('保存设置时出错:', error);
-                alert('保存设置时出错，请检查输入值是否正确');
-            }
-        });
-
-        document.getElementById('saveCourse').addEventListener('click', () => {
-            const inputType = document.querySelector('input[name="courseInputType"]:checked').value;
-            let courseData;
-            
-            if (inputType === 'preset') {
-                const presetIndex = parseInt(document.getElementById('presetCourseSelect').value);
-                if (isNaN(presetIndex) || !this.presetCourses[presetIndex]) {
-                    alert('请选择一个预选课程');
-                    return;
-                }
-                
-                const presetCourse = this.presetCourses[presetIndex];
-                courseData = {
-                    day: parseInt(document.getElementById('courseDay').value),
-                    timeIndex: parseInt(document.getElementById('courseTime').value),
-                    name: presetCourse.name,
-                    teacher: presetCourse.teacher,
-                    location: presetCourse.location,
-                    color: presetCourse.color,
-                    description: presetCourse.description,
-                    fromPreset: true,
-                    presetId: presetCourse.id
-                };
-            } else {
-                courseData = {
-                    day: parseInt(document.getElementById('courseDay').value),
-                    timeIndex: parseInt(document.getElementById('courseTime').value),
-                    name: document.getElementById('courseName').value,
-                    teacher: document.getElementById('courseTeacher').value,
-                    location: document.getElementById('courseLocation').value,
-                    color: document.getElementById('courseColor')?.value || '#667eea',
-                    description: document.getElementById('courseDescription')?.value || '',
-                    fromPreset: false
-                };
-            }
-            
-            if (courseData.name) {
-                this.addCourse(courseData);
-                document.getElementById('courseForm').reset();
-                document.getElementById('manualInput').checked = true;
-                this.toggleCourseInputType('manual');
-                bootstrap.Modal.getInstance(document.getElementById('courseModal')).hide();
-            }
-        });
-
-        // 课程输入方式切换
-        document.querySelectorAll('input[name="courseInputType"]').forEach(radio => {
-            radio.addEventListener('change', (e) => {
-                this.toggleCourseInputType(e.target.value);
-            });
-        });
-
-        // 预选课程表单提交（在设置中）
-        document.getElementById('presetCourseFormInSettings').addEventListener('submit', (e) => {
-            e.preventDefault();
-            
-            const editIndex = e.target.dataset.editIndex;
-            const courseData = {
-                name: document.getElementById('presetCourseNameInSettings').value,
-                teacher: document.getElementById('presetCourseTeacherInSettings').value,
-                location: document.getElementById('presetCourseLocationInSettings').value,
-                color: document.getElementById('presetCourseColorInSettings').value,
-                description: document.getElementById('presetCourseDescriptionInSettings').value
-            };
-            
-            if (editIndex !== undefined) {
-                // 编辑模式
-                this.presetCourses[editIndex] = { ...this.presetCourses[editIndex], ...courseData };
-                delete e.target.dataset.editIndex;
-                this.savePresetCourses();
-                this.showNotification('预选课程更新成功！', 'success');
-            } else {
-                // 添加模式
-                this.addPresetCourse(courseData);
-            }
-            
-            e.target.reset();
-            const collapse = bootstrap.Collapse.getInstance(document.getElementById('addPresetCourseFormInSettings'));
-            if (collapse) collapse.hide();
-        });
-
-        document.getElementById('settingsForm').addEventListener('submit', (e) => {
-            e.preventDefault();
-            document.getElementById('saveSettings').click();
-        });
-
-        document.getElementById('courseForm').addEventListener('submit', (e) => {
-            e.preventDefault();
-            document.getElementById('saveCourse').click();
-        });
-    }
-
-    toggleCourseInputType(type) {
-        const manualArea = document.getElementById('manualInputArea');
-        const presetArea = document.getElementById('presetInputArea');
-        
-        if (type === 'manual') {
-            manualArea.style.display = 'block';
-            presetArea.style.display = 'none';
-            document.getElementById('courseName').required = true;
-        } else {
-            manualArea.style.display = 'none';
-            presetArea.style.display = 'block';
-            document.getElementById('courseName').required = false;
-        }
-    }
-
-    async checkUrlConfig() {
-        const urlParams = new URLSearchParams(window.location.search);
-        
-        // 新格式：使用 c 参数（压缩）
-        const compressedParam = urlParams.get('c');
-        // 旧格式：使用 config 参数（未压缩）
-        const configParam = urlParams.get('config');
-        
-        let config = null;
-        
-        if (compressedParam) {
-            try {
-                const decompressed = await this.decompressString(compressedParam);
-                config = JSON.parse(decompressed);
-            } catch (error) {
-                console.error('URL配置解压失败:', error);
-                this.showNotification('URL配置解压失败', 'error');
-                return;
-            }
-        } else if (configParam) {
-            try {
-                config = JSON.parse(decodeURIComponent(configParam));
-            } catch (error) {
-                console.error('URL配置解析失败:', error);
-                this.showNotification('URL配置格式错误', 'error');
-                return;
-            }
-        }
-        
-        if (config) {
-            this.loadConfigFromUrl(config);
-        }
-    }
-
-    loadConfigFromUrl(config) {
-        try {
-            // 解析配置（支持新旧两种格式）
-            const settings = config.s || config.settings;
-            const courses = config.c || config.courses;
-            const presetCourses = config.p || config.presetCourses;
-            
-            // 验证配置格式
-            if (!settings || !courses) {
-                throw new Error('配置文件格式不正确');
-            }
-            
-            // 确认导入
-            if (confirm('检测到URL配置，是否加载？这将覆盖当前所有设置、课程和预选课程。')) {
-                // 导入设置
-                this.settings = { ...this.settings, ...settings };
-                this.saveSettings();
-                
-                // 导入课程
-                this.courses = courses;
-                this.saveCourses();
-                
-                // 导入预选课程
-                if (presetCourses) {
-                    this.presetCourses = presetCourses;
-                    this.savePresetCourses();
-                }
-                
-                // 重新初始化
-                this.updateSettingsDisplay();
-                this.updateSettingsForm();
-                this.generateTimeSlots();
-                this.renderReadOnlySchedule();
-                this.renderEditableSchedule();
-                this.renderPresetCoursesTableInSettings();
-                this.updatePresetCourseSelect();
-                this.updateCurrentStatus();
-                
-                this.showNotification('URL配置加载成功！', 'success');
-                
-                // 清除URL参数
-                const url = new URL(window.location);
-                url.searchParams.delete('config');
-                url.searchParams.delete('c');
-                window.history.replaceState({}, '', url);
-            }
-        } catch (error) {
-            console.error('加载URL配置失败:', error);
-            this.showNotification('加载URL配置失败：' + error.message, 'error');
-        }
-    }
-
-    async compressString(str) {
-        // 将字符串转换为 Uint8Array
-        const encoder = new TextEncoder();
-        const data = encoder.encode(str);
-        
-        // 使用 CompressionStream 进行 gzip 压缩
-        const cs = new CompressionStream('gzip');
-        const writer = cs.writable.getWriter();
-        writer.write(data);
-        writer.close();
-        
-        // 读取压缩结果
-        const reader = cs.readable.getReader();
-        const chunks = [];
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            chunks.push(value);
-        }
-        
-        // 合并所有 chunks
-        const compressed = new Uint8Array(chunks.reduce((acc, chunk) => acc + chunk.length, 0));
-        let offset = 0;
-        for (const chunk of chunks) {
-            compressed.set(chunk, offset);
-            offset += chunk.length;
-        }
-        
-        // 转换为 base64 URL 安全编码
-        let binary = '';
-        for (let i = 0; i < compressed.length; i++) {
-            binary += String.fromCharCode(compressed[i]);
-        }
-        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    }
-
-    async decompressString(base64Str) {
-        // 将 URL 安全 base64 转回标准 base64
-        let base64 = base64Str.replace(/-/g, '+').replace(/_/g, '/');
-        while (base64.length % 4) {
-            base64 += '=';
-        }
-        
-        // 解码 base64
-        const binary = atob(base64);
-        const compressed = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) {
-            compressed[i] = binary.charCodeAt(i);
-        }
-        
-        // 使用 DecompressionStream 解压
-        const ds = new DecompressionStream('gzip');
-        const writer = ds.writable.getWriter();
-        writer.write(compressed);
-        writer.close();
-        
-        // 读取解压结果
-        const reader = ds.readable.getReader();
-        const chunks = [];
-        while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            chunks.push(value);
-        }
-        
-        // 合并所有 chunks 并解码
-        const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
-        const decompressed = new Uint8Array(totalLength);
-        let offset = 0;
-        for (const chunk of chunks) {
-            decompressed.set(chunk, offset);
-            offset += chunk.length;
-        }
-        
-        const decoder = new TextDecoder();
-        return decoder.decode(decompressed);
-    }
+function el(tag, className = '', text) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
 }
 
-let scheduleManager;
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use')
+  use.setAttribute('href', `#i-${name}`)
+  svg.appendChild(use)
+  return svg
+}
 
-document.addEventListener('DOMContentLoaded', () => {
-    scheduleManager = new ScheduleManager();
-});
+function pad(value) { return String(value).padStart(2, '0') }
+function formatDate(date) { return `${date.getMonth() + 1}月${date.getDate()}日` }
+function formatShortDate(date) { return `${pad(date.getMonth() + 1)}/${pad(date.getDate())}` }
+function showAlert(node, message) {
+  node.textContent = message
+  node.hidden = !message
+}
+
+class ScheduleManager {
+  constructor() {
+    this.storageIssues = []
+    const rawSettings = this.readStorage(STORAGE_KEYS.settings, DEFAULT_SETTINGS)
+    const rawCourses = this.readStorage(STORAGE_KEYS.courses, {})
+    const rawPresets = this.readStorage(STORAGE_KEYS.presets, [])
+    try {
+      const normalized = normalizeConfig({ s: rawSettings, c: rawCourses, p: rawPresets })
+      this.settings = normalized.settings
+      this.courses = normalized.courses
+      this.presetCourses = normalized.presetCourses
+    } catch (error) {
+      this.settings = { ...DEFAULT_SETTINGS }
+      this.courses = {}
+      this.presetCourses = []
+      this.storageIssues.push(`本地数据已重置：${error.message}`)
+    }
+    this.timeSlots = generateTimeSlots(this.settings)
+    this.weekInfo = getWeekInfo(this.settings)
+    this.selectedWeek = this.weekInfo.currentWeek
+    this.selectedDay = new Date().getDay() || 7
+    this.searchQuery = ''
+    this.weekModeFilter = 'all'
+    this.pendingImport = null
+    this.lastStatusMinute = -1
+    this.todayKey = localDateString()
+    this.init()
+  }
+
+  readStorage(key, fallback) {
+    try {
+      const value = localStorage.getItem(key)
+      return value ? JSON.parse(value) : fallback
+    } catch (error) {
+      this.storageIssues.push(`${key} 读取失败，已使用默认数据`)
+      return fallback
+    }
+  }
+
+  init() {
+    let savedTheme = 'system'
+    try { savedTheme = localStorage.getItem('scheduleTheme') || 'system' } catch (error) { this.storageIssues.push('外观偏好读取失败') }
+    this.applyTheme(savedTheme)
+    this.populateStaticControls()
+    this.bindEvents()
+    this.renderAll()
+    this.startClock()
+    if (this.storageIssues.length) this.toast(this.storageIssues[0], 'error')
+    this.checkUrlConfig()
+  }
+
+  populateStaticControls() {
+    const daySelect = document.getElementById('courseDay')
+    const timeSelect = document.getElementById('courseTime')
+    daySelect.replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+      const option = el('option', '', WEEKDAY_NAMES[index + 1])
+      option.value = index + 1
+      return option
+    }))
+    this.updateCourseTimeOptions(timeSelect)
+    const colors = document.getElementById('courseColors')
+    colors.replaceChildren(...COURSE_COLORS.map((color, index) => {
+      const label = el('label', 'color-option')
+      label.style.setProperty('--swatch', color)
+      label.title = color
+      const input = el('input')
+      input.type = 'radio'
+      input.name = 'courseColor'
+      input.value = color
+      input.checked = index === 0
+      input.setAttribute('aria-label', `课程颜色 ${index + 1}`)
+      label.appendChild(input)
+      return label
+    }))
+  }
+
+  updateCourseTimeOptions(select = document.getElementById('courseTime')) {
+    const current = select.value
+    select.replaceChildren(...this.timeSlots.map((slot) => {
+      const option = el('option', '', `${slot.label} · ${slot.start}–${slot.end}`)
+      option.value = slot.index
+      return option
+    }))
+    if (this.timeSlots.some((slot) => String(slot.index) === current)) select.value = current
+  }
+
+  bindEvents() {
+    document.querySelectorAll('[data-open-settings]').forEach((button) => button.addEventListener('click', () => this.openSettings()))
+    document.querySelectorAll('[data-open-library]').forEach((button) => button.addEventListener('click', () => this.openLibrary()))
+    document.querySelectorAll('[data-open-import]').forEach((button) => button.addEventListener('click', () => this.openImport()))
+    document.querySelectorAll('[data-add-course]').forEach((button) => button.addEventListener('click', () => this.openCourse()))
+    document.getElementById('themeSelect').addEventListener('change', (event) => this.applyTheme(event.target.value))
+    document.getElementById('prevWeek').addEventListener('click', () => this.changeWeek(-1))
+    document.getElementById('nextWeek').addEventListener('click', () => this.changeWeek(1))
+    document.getElementById('currentWeekButton').addEventListener('click', () => this.changeWeek(0))
+    document.getElementById('weekSelect').addEventListener('change', (event) => {
+      this.selectedWeek = Number(event.target.value)
+      this.renderSchedule()
+    })
+    document.getElementById('courseSearch').addEventListener('input', (event) => {
+      this.searchQuery = event.target.value
+      this.renderSchedule()
+    })
+    document.getElementById('weekModeFilter').addEventListener('change', (event) => {
+      this.weekModeFilter = event.target.value
+      this.renderSchedule()
+    })
+    document.getElementById('courseForm').addEventListener('submit', (event) => { event.preventDefault(); this.saveCourse() })
+    document.getElementById('deleteCourseButton').addEventListener('click', () => this.deleteCurrentCourse())
+    document.getElementById('coursePreset').addEventListener('change', (event) => this.fillCourseFromPreset(event.target.value))
+    ;['courseDay', 'courseTime', 'courseWeekMode'].forEach((id) => document.getElementById(id).addEventListener('change', () => this.updateCourseConflict()))
+    document.getElementById('settingsForm').addEventListener('submit', (event) => { event.preventDefault(); this.saveSettings() })
+    document.getElementById('settingsForm').addEventListener('input', () => this.renderTimePreview())
+    document.getElementById('presetForm').addEventListener('submit', (event) => { event.preventDefault(); this.savePreset() })
+    document.getElementById('cancelPresetEdit').addEventListener('click', () => this.resetPresetForm())
+    document.getElementById('librarySearch').addEventListener('input', (event) => this.renderLibrary(event.target.value))
+    document.getElementById('chooseImportFile').addEventListener('click', () => document.getElementById('importFile').click())
+    document.getElementById('importFile').addEventListener('change', async (event) => {
+      const file = event.target.files?.[0]
+      if (!file) return
+      try {
+        document.getElementById('importTextarea').value = await file.text()
+        showAlert(document.getElementById('importError'), '')
+      } catch (error) {
+        showAlert(document.getElementById('importError'), '文件读取失败，请重新选择')
+      }
+      event.target.value = ''
+    })
+    document.getElementById('pasteImportButton').addEventListener('click', () => this.pasteImport())
+    document.getElementById('confirmImportButton').addEventListener('click', () => this.importFromTextarea())
+    document.getElementById('backupButton').addEventListener('click', () => this.openExport())
+    document.getElementById('downloadJsonButton').addEventListener('click', () => this.downloadBackup())
+    document.getElementById('copyCompressedButton').addEventListener('click', () => this.copyCompressed())
+    document.getElementById('copyShareLinkButton').addEventListener('click', () => this.copyShareLink())
+    document.getElementById('exportIcsButton').addEventListener('click', () => this.exportIcs())
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (this.themeMode === 'system') this.applyTheme('system')
+    })
+  }
+
+  applyTheme(mode) {
+    this.themeMode = ['light', 'dark', 'system'].includes(mode) ? mode : 'system'
+    const dark = this.themeMode === 'dark' || (this.themeMode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    document.getElementById('themeSelect').value = this.themeMode
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#141511' : '#f4f2ec'
+    try { localStorage.setItem('scheduleTheme', this.themeMode) } catch (error) { /* theme remains available for this visit */ }
+  }
+
+  snapshot() {
+    return { settings: { ...this.settings }, courses: structuredClone(this.courses), presetCourses: structuredClone(this.presetCourses) }
+  }
+
+  commitState(next, successMessage = '') {
+    const normalized = normalizeConfig({ s: next.settings, c: next.courses, p: next.presetCourses })
+    const previous = this.snapshot()
+    this.settings = normalized.settings
+    this.courses = normalized.courses
+    this.presetCourses = normalized.presetCourses
+    try {
+      localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(this.settings))
+      localStorage.setItem(STORAGE_KEYS.courses, JSON.stringify(this.courses))
+      localStorage.setItem(STORAGE_KEYS.presets, JSON.stringify(this.presetCourses))
+      this.timeSlots = generateTimeSlots(this.settings)
+      this.weekInfo = getWeekInfo(this.settings)
+      this.selectedWeek = Math.min(this.selectedWeek, this.weekInfo.totalWeeks)
+      this.renderAll()
+      if (successMessage) this.toast(successMessage)
+      return true
+    } catch (error) {
+      console.error('保存课表失败', error)
+      this.settings = previous.settings
+      this.courses = previous.courses
+      this.presetCourses = previous.presetCourses
+      this.timeSlots = generateTimeSlots(this.settings)
+      try {
+        localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(this.settings))
+        localStorage.setItem(STORAGE_KEYS.courses, JSON.stringify(this.courses))
+        localStorage.setItem(STORAGE_KEYS.presets, JSON.stringify(this.presetCourses))
+      } catch (rollbackError) { console.error('回滚本地存储失败', rollbackError) }
+      this.toast('保存失败，本次修改已撤销。请查看浏览器控制台。', 'error')
+      return false
+    }
+  }
+
+  renderAll() {
+    this.timeSlots = generateTimeSlots(this.settings)
+    this.weekInfo = getWeekInfo(this.settings)
+    this.updateSettingsDisplay()
+    this.updatePresetCourseSelect()
+    this.renderSchedule()
+    this.renderLibrary(document.getElementById('librarySearch').value)
+    this.renderOrphans()
+    this.renderStatus()
+  }
+
+  renderSchedule() {
+    this.weekInfo = getWeekInfo(this.settings)
+    this.selectedWeek = Math.max(1, Math.min(this.weekInfo.totalWeeks, this.selectedWeek))
+    const weekSelect = document.getElementById('weekSelect')
+    weekSelect.replaceChildren(...Array.from({ length: this.weekInfo.totalWeeks }, (_, index) => {
+      const option = el('option', '', `第 ${index + 1} 周`)
+      option.value = index + 1
+      return option
+    }))
+    weekSelect.value = this.selectedWeek
+    document.getElementById('prevWeek').disabled = this.selectedWeek <= 1
+    document.getElementById('nextWeek').disabled = this.selectedWeek >= this.weekInfo.totalWeeks
+    document.getElementById('currentWeekButton').hidden = this.selectedWeek === this.weekInfo.currentWeek
+
+    const baseMonday = this.weekInfo.hasCalendar
+      ? addDays(startOfWeek(new Date(`${this.settings.semesterStartDate}T00:00:00`)), (this.selectedWeek - 1) * 7)
+      : addDays(this.weekInfo.weekStart, (this.selectedWeek - 1) * 7)
+    this.visibleMonday = baseMonday
+    this.renderWeekStrip(baseMonday)
+    this.renderTable(baseMonday)
+    this.renderMobile(baseMonday)
+    this.renderStats()
+    this.renderCalendarNotice()
+  }
+
+  changeWeek(amount) {
+    this.selectedWeek = amount === 0 ? this.weekInfo.currentWeek : this.selectedWeek + amount
+    this.renderSchedule()
+  }
+
+  renderCalendarNotice() {
+    const notice = document.getElementById('calendarNotice')
+    if (!this.weekInfo.hasCalendar) {
+      notice.className = 'calendar-notice'
+      showAlert(notice, '尚未设置开学日期：当前按第 1 周展示，单双周暂不参与过滤。填写开学日期后即可启用完整学期日历。')
+    } else if (this.weekInfo.isVacation) {
+      notice.className = 'calendar-notice is-warning'
+      showAlert(notice, `当前不在学期范围内（第 ${this.weekInfo.calendarWeek} 周），实时状态已暂停。你仍可预览第 1–${this.weekInfo.totalWeeks} 周。`)
+    } else {
+      showAlert(notice, '')
+    }
+  }
+
+  filteredCourses(day) {
+    return getCoursesForDay(this.courses, day, this.timeSlots, this.selectedWeek, this.weekInfo.hasCalendar, this.searchQuery)
+      .filter((item) => this.weekModeFilter === 'all' || item.weekMode === this.weekModeFilter)
+  }
+
+  renderWeekStrip(monday) {
+    const strip = document.getElementById('weekStrip')
+    strip.replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+      const date = addDays(monday, index)
+      const day = index + 1
+      const button = el('button', 'week-day')
+      button.type = 'button'
+      if (localDateString(date) === localDateString()) button.classList.add('today')
+      if (day === this.selectedDay) button.classList.add('selected')
+      button.append(el('span', '', `周${WEEKDAY_SHORT[day % 7]}`), el('strong', '', date.getDate()), el('small', '', this.filteredCourses(day).length ? `${this.filteredCourses(day).length} 节` : '空闲'))
+      button.setAttribute('aria-label', `${formatDate(date)} 周${WEEKDAY_SHORT[day % 7]}，${this.filteredCourses(day).length} 节课`)
+      button.addEventListener('click', () => {
+        this.selectedDay = day
+        this.renderWeekStrip(monday)
+        this.renderMobile(monday)
+      })
+      return button
+    }))
+  }
+
+  renderTable(monday) {
+    const head = document.getElementById('scheduleHead')
+    head.replaceChildren(el('th', '', '节次 / 时间'))
+    for (let day = 1; day <= 7; day += 1) {
+      const date = addDays(monday, day - 1)
+      const th = el('th', '', `周${WEEKDAY_SHORT[day % 7]}`)
+      th.scope = 'col'
+      if (localDateString(date) === localDateString()) th.classList.add('is-today')
+      th.appendChild(el('small', '', formatShortDate(date)))
+      head.appendChild(th)
+    }
+    const body = document.getElementById('scheduleBody')
+    body.replaceChildren(...this.timeSlots.map((slot) => {
+      const row = el('tr')
+      const timeCell = el('td', `time-cell${slot.type === 'evening' ? ' evening' : ''}`)
+      timeCell.append(el('strong', '', slot.label), el('span', '', `${slot.start}–${slot.end}`))
+      row.appendChild(timeCell)
+      for (let day = 1; day <= 7; day += 1) {
+        const cell = el('td', 'schedule-cell')
+        if (localDateString(addDays(monday, day - 1)) === localDateString()) cell.classList.add('is-today')
+        const course = this.courses[`${day}-${slot.index}`]
+        const visible = course && courseMatchesWeek(course, this.selectedWeek, this.weekInfo.hasCalendar)
+          && (this.weekModeFilter === 'all' || course.weekMode === this.weekModeFilter)
+          && (!this.searchQuery.trim() || `${course.name} ${course.teacher} ${course.location} ${course.description}`.toLocaleLowerCase().includes(this.searchQuery.trim().toLocaleLowerCase()))
+        cell.appendChild(visible ? this.createCourseButton(course, day, slot.index, false) : this.createAddButton(day, slot.index, false))
+        row.appendChild(cell)
+      }
+      return row
+    }))
+    const hasCourses = Object.keys(this.courses).some((key) => {
+      const [day, index] = key.split('-').map(Number)
+      return this.timeSlots[index] && this.filteredCourses(day).some((item) => item.timeIndex === index)
+    })
+    document.getElementById('scheduleEmpty').hidden = hasCourses
+  }
+
+  createCourseButton(course, day, timeIndex, mobile) {
+    const slot = this.timeSlots[timeIndex]
+    const button = el('button', mobile ? 'mobile-course' : 'course-card')
+    button.type = 'button'
+    button.style.setProperty('--course-color', course.color || COURSE_COLORS[0])
+    button.setAttribute('aria-label', `编辑${WEEKDAY_NAMES[day]}${slot.label} ${course.name}`)
+    if (mobile) {
+      const time = el('span', 'mobile-course-time')
+      time.append(el('b', '', slot.label), el('span', '', slot.start), el('span', '', slot.end))
+      const info = el('span', 'mobile-course-info')
+      info.append(el('strong', '', course.name), el('span', '', [course.teacher, course.location].filter(Boolean).join(' · ') || weekModeLabel(course.weekMode)))
+      button.append(time, info, icon('edit'))
+    } else {
+      button.append(el('strong', '', course.name))
+      if (course.teacher) button.appendChild(el('span', '', course.teacher))
+      if (course.location) button.appendChild(el('span', '', course.location))
+      button.appendChild(el('em', '', `${weekModeLabel(course.weekMode)} · ${slot.label}`))
+    }
+    button.addEventListener('click', () => this.openCourse(day, timeIndex))
+    return button
+  }
+
+  createAddButton(day, timeIndex, mobile) {
+    const button = el('button', mobile ? 'button button-ghost' : 'add-cell')
+    button.type = 'button'
+    button.textContent = mobile ? '+ 添加课程' : '+'
+    button.setAttribute('aria-label', `添加${WEEKDAY_NAMES[day]}${this.timeSlots[timeIndex].label}课程`)
+    button.addEventListener('click', () => this.openCourse(day, timeIndex))
+    return button
+  }
+
+  renderMobile(monday) {
+    const tabs = document.getElementById('dayTabs')
+    tabs.replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+      const day = index + 1
+      const button = el('button', day === this.selectedDay ? 'active' : '', `周${WEEKDAY_SHORT[day % 7]}`)
+      button.type = 'button'
+      button.id = `day-tab-${day}`
+      button.setAttribute('role', 'tab')
+      button.setAttribute('aria-selected', String(day === this.selectedDay))
+      button.setAttribute('aria-controls', 'mobileCourseList')
+      button.addEventListener('click', () => {
+        this.selectedDay = day
+        this.renderWeekStrip(monday)
+        this.renderMobile(monday)
+      })
+      return button
+    }))
+    const date = addDays(monday, this.selectedDay - 1)
+    document.getElementById('mobileDayLabel').textContent = WEEKDAY_NAMES[this.selectedDay]
+    document.getElementById('mobileDayDate').textContent = formatDate(date)
+    const courses = this.filteredCourses(this.selectedDay)
+    document.getElementById('mobileCourseCount').textContent = `${courses.length} 节课`
+    const list = document.getElementById('mobileCourseList')
+    list.setAttribute('aria-labelledby', `day-tab-${this.selectedDay}`)
+    if (!courses.length) {
+      const empty = el('div', 'mobile-empty')
+      empty.append(el('p', '', this.searchQuery ? '没有匹配的课程，试试其他关键词。' : '这一天还没有课程，留一点时间给自己。'))
+      empty.appendChild(this.createAddButton(this.selectedDay, 0, true))
+      list.replaceChildren(empty)
+    } else {
+      list.replaceChildren(...courses.map((item) => this.createCourseButton(item, item.day, item.timeIndex, true)))
+    }
+  }
+
+  renderStats() {
+    let count = 0
+    let minutes = 0
+    const counts = []
+    for (let day = 1; day <= 7; day += 1) {
+      const courses = getCoursesForDay(this.courses, day, this.timeSlots, this.selectedWeek, this.weekInfo.hasCalendar)
+      counts.push(courses.length)
+      count += courses.length
+      minutes += courses.reduce((total, item) => total + item.slot.endMinutes - item.slot.startMinutes, 0)
+    }
+    document.getElementById('statCourses').replaceChildren(document.createTextNode(`${count} `), el('small', '', '节'))
+    document.getElementById('statHours').replaceChildren(document.createTextNode(`${(minutes / 60).toFixed(minutes % 60 ? 1 : 0)} `), el('small', '', '小时'))
+    const max = Math.max(...counts)
+    document.getElementById('statBusiest').textContent = max ? WEEKDAY_NAMES[counts.indexOf(max) + 1] : '—'
+    document.getElementById('statFree').replaceChildren(document.createTextNode(`${counts.filter((value) => value === 0).length} `), el('small', '', '天'))
+  }
+
+  renderOrphans() {
+    const panel = document.getElementById('orphanPanel')
+    const orphans = Object.entries(this.courses).filter(([key]) => !this.timeSlots[Number(key.split('-')[1])])
+    panel.replaceChildren()
+    panel.hidden = !orphans.length
+    if (!orphans.length) return
+    panel.appendChild(el('strong', '', `${orphans.length} 节课程因时间设置变化暂未排入课表`))
+    panel.appendChild(el('span', '', '这些数据已保留。请调整节次设置，或在课程编辑中重新安排。'))
+    const list = el('ul')
+    orphans.forEach(([key, course]) => {
+      const item = el('li')
+      const button = el('button', 'text-button', `${course.name}（${key.replace('-', ' 星期 ')}）`)
+      button.type = 'button'
+      button.addEventListener('click', () => this.openOrphan(key))
+      item.appendChild(button)
+      list.appendChild(item)
+    })
+    panel.appendChild(list)
+  }
+
+  startClock() {
+    const tick = () => {
+      const now = new Date()
+      document.getElementById('currentTime').textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+      this.renderStatus()
+      if (now.getMinutes() !== this.lastStatusMinute) {
+        this.lastStatusMinute = now.getMinutes()
+        if (localDateString(now) !== this.todayKey) {
+          this.todayKey = localDateString(now)
+          this.weekInfo = getWeekInfo(this.settings, now)
+          this.selectedDay = now.getDay() || 7
+          this.selectedWeek = this.weekInfo.currentWeek
+          this.updateSettingsDisplay()
+          this.renderSchedule()
+        }
+      }
+    }
+    tick()
+    this.clockInterval = setInterval(tick, 1000)
+  }
+
+  renderStatus() {
+    const now = new Date()
+    this.weekInfo = getWeekInfo(this.settings, now)
+    const status = getTimeStatus(this.settings, this.timeSlots, now)
+    const current = this.weekInfo.isVacation ? null : getCurrentCourse(this.settings, this.courses, this.timeSlots, now)
+    const currentKicker = document.getElementById('currentKicker')
+    const currentTitle = document.getElementById('currentTitle')
+    const currentMeta = document.getElementById('currentMeta')
+    if (current) {
+      currentKicker.textContent = current.slot.type === 'evening' ? '正在晚自习' : '正在上课'
+      currentTitle.textContent = current.course.name
+      currentMeta.textContent = `${current.slot.start}–${current.slot.end} · ${[current.course.teacher, current.course.location].filter(Boolean).join(' · ') || '专注当下'}`
+    } else {
+      currentKicker.textContent = this.weekInfo.isVacation ? '假期模式' : '实时状态'
+      currentTitle.textContent = status.label
+      currentMeta.textContent = status.description
+    }
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.floor(status.endMinutes / 60), status.endMinutes % 60)
+    document.getElementById('countdownLabel').textContent = current ? '距离下课' : status.type === 'before' ? '距离上课' : '距离下一阶段'
+    document.getElementById('countdown').textContent = formatCountdown(end, now)
+
+    const next = this.weekInfo.isVacation ? null : getNextCourse(this.settings, this.courses, this.timeSlots, now)
+    const nextKicker = document.getElementById('nextKicker')
+    const nextTitle = document.getElementById('nextTitle')
+    const nextMeta = document.getElementById('nextMeta')
+    const nextDay = document.getElementById('nextDay')
+    if (next) {
+      nextKicker.textContent = next.dayOffset === 0 ? '今天 · 即将开始' : next.dayOffset === 1 ? '明天 · 即将开始' : `第 ${next.week} 周 · 即将开始`
+      nextTitle.textContent = next.course.name
+      nextMeta.textContent = `${WEEKDAY_NAMES[next.day]} ${pad(next.start.getHours())}:${pad(next.start.getMinutes())} · ${[next.course.teacher, next.course.location].filter(Boolean).join(' · ') || '暂无更多信息'}`
+      nextDay.replaceChildren(document.createTextNode(`周${WEEKDAY_SHORT[next.day % 7]}`), el('br'), document.createTextNode(`${next.start.getMonth() + 1}/${next.start.getDate()}`))
+    } else {
+      nextKicker.textContent = '接下来'
+      nextTitle.textContent = this.weekInfo.isVacation ? '假期中' : '暂无课程'
+      nextMeta.textContent = this.weekInfo.isVacation ? '新学期开始后会自动更新' : '添加课程后，这里会显示下一节安排'
+      nextDay.textContent = '—'
+    }
+  }
+
+  openCourse(day = this.selectedDay, timeIndex = 0, orphanKey) {
+    const form = document.getElementById('courseForm')
+    form.reset()
+    showAlert(document.getElementById('courseConflict'), '')
+    const existingKey = orphanKey || `${day}-${timeIndex}`
+    const isExisting = Boolean(this.courses[existingKey])
+    document.getElementById('courseKey').value = isExisting ? existingKey : ''
+    document.getElementById('courseDay').value = day
+    document.getElementById('courseTime').value = this.timeSlots[timeIndex] ? timeIndex : this.timeSlots[0]?.index || 0
+    document.getElementById('deleteCourseButton').hidden = !isExisting
+    document.getElementById('courseModalTitle').textContent = isExisting ? '编辑课程' : '添加课程'
+    document.getElementById('courseModalKicker').textContent = isExisting ? 'EDIT COURSE' : 'NEW COURSE'
+    document.getElementById('courseSubmitLabel').textContent = isExisting ? '保存修改' : '保存课程'
+    const course = isExisting ? this.courses[existingKey] : null
+    if (course) {
+      document.getElementById('courseName').value = course.name
+      document.getElementById('courseTeacher').value = course.teacher || ''
+      document.getElementById('courseLocation').value = course.location || ''
+      document.getElementById('courseDescription').value = course.description || ''
+      document.getElementById('courseWeekMode').value = course.weekMode || 'all'
+      const color = course.color || COURSE_COLORS[0]
+      const radio = [...document.querySelectorAll('input[name="courseColor"]')].find((input) => input.value === color)
+      if (radio) radio.checked = true
+    }
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('courseModal')).show()
+  }
+
+  openOrphan(key) {
+    const [day, timeIndex] = key.split('-').map(Number)
+    this.openCourse(day, this.timeSlots[0]?.index || 0, key)
+  }
+
+  updateCourseConflict() {
+    const name = document.getElementById('courseName').value.trim()
+    if (!name) return showAlert(document.getElementById('courseConflict'), '')
+    const conflicts = detectConflict(this.settings, {
+      day: Number(document.getElementById('courseDay').value),
+      timeIndex: Number(document.getElementById('courseTime').value),
+      weekMode: document.getElementById('courseWeekMode').value,
+    }, this.courses, document.getElementById('courseKey').value)
+    showAlert(document.getElementById('courseConflict'), conflicts.length ? `时间与「${conflicts.map((item) => item.course.name).join('、')}」重叠，保存时将再次确认。` : '')
+  }
+
+  saveCourse() {
+    const form = document.getElementById('courseForm')
+    if (!form.reportValidity()) return
+    const key = document.getElementById('courseKey').value
+    const day = Number(document.getElementById('courseDay').value)
+    const timeIndex = Number(document.getElementById('courseTime').value)
+    const name = document.getElementById('courseName').value.trim()
+    if (!name) return
+    const course = {
+      name,
+      teacher: document.getElementById('courseTeacher').value.trim(),
+      location: document.getElementById('courseLocation').value.trim(),
+      description: document.getElementById('courseDescription').value.trim(),
+      color: document.querySelector('input[name="courseColor"]:checked')?.value || COURSE_COLORS[0],
+      weekMode: document.getElementById('courseWeekMode').value,
+    }
+    const presetId = document.getElementById('coursePreset').value
+    if (presetId) course.presetId = presetId
+    const conflicts = detectConflict(this.settings, { day, timeIndex, weekMode: course.weekMode }, this.courses, key)
+    if (conflicts.length && !confirm(`该时间与「${conflicts.map((item) => item.course.name).join('、')}」重叠，仍要保存吗？`)) return
+    const courses = structuredClone(this.courses)
+    if (key) delete courses[key]
+    courses[`${day}-${timeIndex}`] = course
+    if (this.commitState({ ...this.snapshot(), courses }, key ? '课程已更新' : '课程已添加')) {
+      bootstrap.Modal.getInstance(document.getElementById('courseModal'))?.hide()
+    }
+  }
+
+  deleteCurrentCourse() {
+    const key = document.getElementById('courseKey').value
+    if (!key || !confirm(`确定删除「${this.courses[key]?.name || '这门课程'}」吗？`)) return
+    const courses = structuredClone(this.courses)
+    delete courses[key]
+    if (this.commitState({ ...this.snapshot(), courses }, '课程已删除')) bootstrap.Modal.getInstance(document.getElementById('courseModal'))?.hide()
+  }
+
+  updatePresetCourseSelect() {
+    const select = document.getElementById('coursePreset')
+    select.replaceChildren(el('option', '', '手动填写'))
+    this.presetCourses.forEach((preset) => {
+      const option = el('option', '', `${preset.name}${preset.teacher ? ` · ${preset.teacher}` : ''}`)
+      option.value = preset.id
+      select.appendChild(option)
+    })
+  }
+
+  fillCourseFromPreset(id) {
+    const preset = this.presetCourses.find((item) => String(item.id) === String(id))
+    if (!preset) return
+    document.getElementById('courseName').value = preset.name
+    document.getElementById('courseTeacher').value = preset.teacher || ''
+    document.getElementById('courseLocation').value = preset.location || ''
+    document.getElementById('courseDescription').value = preset.description || ''
+    const radio = [...document.querySelectorAll('input[name="courseColor"]')].find((input) => input.value === preset.color)
+    if (radio) radio.checked = true
+  }
+
+  openSettings() {
+    const settings = this.settings
+    const values = {
+      semesterStartDate: settings.semesterStartDate || '', totalWeeks: settings.totalWeeks,
+      startTime: settings.startTime, endTime: settings.endTime, duration: settings.classDuration,
+      breakTime: settings.breakDuration, maxClasses: settings.maxClasses,
+      lunchStart: settings.lunchStartTime, lunchEnd: settings.lunchEndTime,
+      dinnerStartTime: settings.dinnerStartTime, dinnerEndTime: settings.dinnerEndTime,
+      eveningStudyStartTime: settings.eveningStudyStartTime, eveningStudyEndTime: settings.eveningStudyEndTime,
+      maxEveningClasses: settings.maxEveningClasses, eveningStudyDuration: settings.eveningStudyDuration,
+      eveningStudyBreak: settings.eveningStudyBreak,
+    }
+    Object.entries(values).forEach(([id, value]) => { document.getElementById(id).value = value })
+    showAlert(document.getElementById('settingsError'), '')
+    this.renderTimePreview()
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('settingsModal')).show()
+  }
+
+  readSettingsForm() {
+    return normalizeSettings({
+      semesterStartDate: document.getElementById('semesterStartDate').value,
+      totalWeeks: Number(document.getElementById('totalWeeks').value),
+      startTime: document.getElementById('startTime').value,
+      endTime: document.getElementById('endTime').value,
+      classDuration: Number(document.getElementById('duration').value),
+      breakDuration: Number(document.getElementById('breakTime').value),
+      maxClasses: Number(document.getElementById('maxClasses').value),
+      lunchStartTime: document.getElementById('lunchStart').value,
+      lunchEndTime: document.getElementById('lunchEnd').value,
+      dinnerStartTime: document.getElementById('dinnerStartTime').value,
+      dinnerEndTime: document.getElementById('dinnerEndTime').value,
+      eveningStudyStartTime: document.getElementById('eveningStudyStartTime').value,
+      eveningStudyEndTime: document.getElementById('eveningStudyEndTime').value,
+      eveningStudyDuration: Number(document.getElementById('eveningStudyDuration').value),
+      eveningStudyBreak: Number(document.getElementById('eveningStudyBreak').value),
+      maxEveningClasses: Number(document.getElementById('maxEveningClasses').value),
+    })
+  }
+
+  renderTimePreview() {
+    const preview = document.getElementById('timeSlotPreview')
+    const slots = generateTimeSlots(this.readSettingsForm())
+    preview.replaceChildren(...slots.map((slot) => el('span', 'slot-chip', `${slot.label} ${slot.start}–${slot.end}`)))
+    if (!slots.length) preview.appendChild(el('span', 'slot-chip', '当前设置未生成节次'))
+  }
+
+  saveSettings() {
+    const settings = this.readSettingsForm()
+    const errors = validateSettings(settings)
+    if (errors.length) return showAlert(document.getElementById('settingsError'), errors.join('；'))
+    const orphans = Object.keys(this.courses).filter((key) => !generateTimeSlots(settings)[Number(key.split('-')[1])]).length
+    const success = this.commitState({ ...this.snapshot(), settings }, '时间设置已保存')
+    if (success) {
+      bootstrap.Modal.getInstance(document.getElementById('settingsModal'))?.hide()
+      if (orphans) this.toast(`设置已保存，${orphans} 节超出范围的课程已保留在“暂未排入课表”列表中`)
+    }
+  }
+
+  updateSettingsDisplay() {
+    const now = new Date()
+    document.getElementById('todayLabel').textContent = WEEKDAY_NAMES[now.getDay() || 7]
+    document.getElementById('todayDate').textContent = `${now.getFullYear()} / ${pad(now.getMonth() + 1)} / ${pad(now.getDate())}`
+    document.getElementById('weekLabel').textContent = this.weekInfo.hasCalendar ? `第 ${this.weekInfo.calendarWeek} 周` : '学期日历未设置'
+  }
+
+  openLibrary() {
+    this.resetPresetForm()
+    this.renderLibrary('')
+    document.getElementById('librarySearch').value = ''
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('libraryModal')).show()
+  }
+
+  renderLibrary(query = '') {
+    const list = document.getElementById('libraryList')
+    const keyword = query.trim().toLocaleLowerCase()
+    const items = this.presetCourses.filter((item) => `${item.name} ${item.teacher} ${item.location}`.toLocaleLowerCase().includes(keyword))
+    document.getElementById('libraryCount').textContent = this.presetCourses.length
+    list.replaceChildren()
+    if (!items.length) {
+      list.appendChild(el('div', 'library-empty', keyword ? '没有匹配的预选课程' : '课程库还是空的，先在右侧添加一门常用课程。'))
+      return
+    }
+    items.forEach((preset) => {
+      const row = el('div', 'library-item')
+      const swatch = el('span', 'library-swatch')
+      swatch.style.setProperty('--swatch', preset.color)
+      const info = el('span', 'library-info')
+      info.append(el('strong', '', preset.name), el('span', '', [preset.teacher, preset.location].filter(Boolean).join(' · ') || '暂无教师与地点'))
+      const actions = el('span', 'library-item-actions')
+      const edit = el('button')
+      edit.type = 'button'
+      edit.title = '编辑'
+      edit.setAttribute('aria-label', `编辑${preset.name}`)
+      edit.appendChild(icon('edit'))
+      edit.addEventListener('click', () => this.editPreset(preset))
+      const remove = el('button')
+      remove.type = 'button'
+      remove.title = '删除'
+      remove.setAttribute('aria-label', `删除${preset.name}`)
+      remove.appendChild(icon('close'))
+      remove.addEventListener('click', () => this.deletePreset(preset))
+      actions.append(edit, remove)
+      row.append(swatch, info, actions)
+      list.appendChild(row)
+    })
+  }
+
+  resetPresetForm() {
+    document.getElementById('presetForm').reset()
+    document.getElementById('presetId').value = ''
+    document.getElementById('presetFormTitle').textContent = '添加预选课程'
+    document.getElementById('presetSubmitLabel').textContent = '保存课程'
+    document.getElementById('cancelPresetEdit').hidden = true
+  }
+
+  editPreset(preset) {
+    document.getElementById('presetId').value = preset.id
+    document.getElementById('presetName').value = preset.name
+    document.getElementById('presetTeacher').value = preset.teacher || ''
+    document.getElementById('presetLocation').value = preset.location || ''
+    document.getElementById('presetDescription').value = preset.description || ''
+    document.getElementById('presetColor').value = preset.color || COURSE_COLORS[0]
+    document.getElementById('presetFormTitle').textContent = '编辑预选课程'
+    document.getElementById('presetSubmitLabel').textContent = '保存修改'
+    document.getElementById('cancelPresetEdit').hidden = false
+  }
+
+  savePreset() {
+    const id = document.getElementById('presetId').value
+    const name = document.getElementById('presetName').value.trim()
+    if (!name) return
+    const presets = structuredClone(this.presetCourses)
+    const data = {
+      name,
+      teacher: document.getElementById('presetTeacher').value.trim(),
+      location: document.getElementById('presetLocation').value.trim(),
+      description: document.getElementById('presetDescription').value.trim(),
+      color: document.getElementById('presetColor').value || COURSE_COLORS[presets.length % COURSE_COLORS.length],
+    }
+    if (id) {
+      const index = presets.findIndex((item) => String(item.id) === String(id))
+      if (index >= 0) presets[index] = { ...presets[index], ...data }
+    } else {
+      presets.push({ id: globalThis.crypto?.randomUUID?.() || `preset-${Date.now()}`, ...data })
+    }
+    if (this.commitState({ ...this.snapshot(), presetCourses: presets }, id ? '预选课程已更新' : '预选课程已添加')) this.resetPresetForm()
+  }
+
+  deletePreset(preset) {
+    const bound = Object.values(this.courses).filter((course) => String(course.presetId) === String(preset.id)).length
+    if (!confirm(`确定删除预选课程「${preset.name}」吗？${bound ? `已有 ${bound} 节课程会保留当前内容并解除绑定。` : ''}`)) return
+    const courses = structuredClone(this.courses)
+    Object.values(courses).forEach((course) => { if (String(course.presetId) === String(preset.id)) delete course.presetId })
+    const presetCourses = this.presetCourses.filter((item) => String(item.id) !== String(preset.id))
+    if (this.commitState({ ...this.snapshot(), courses, presetCourses }, '预选课程已删除')) this.resetPresetForm()
+  }
+
+  openImport() {
+    this.pendingImport = null
+    document.getElementById('importTextarea').value = ''
+    showAlert(document.getElementById('importError'), '')
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('importModal')).show()
+  }
+
+  async pasteImport() {
+    try {
+      document.getElementById('importTextarea').value = await navigator.clipboard.readText()
+      showAlert(document.getElementById('importError'), '')
+    } catch (error) {
+      showAlert(document.getElementById('importError'), '读取剪贴板失败，请手动粘贴到文本框')
+    }
+  }
+
+  async parseContent(content) {
+    const trimmed = String(content || '').trim()
+    if (!trimmed) throw new Error('请先选择文件或粘贴配置内容')
+    const config = trimmed.startsWith('{') ? JSON.parse(trimmed) : JSON.parse(await this.decompressString(trimmed))
+    return normalizeConfig(config)
+  }
+
+  async importFromTextarea() {
+    try {
+      const config = await this.parseContent(document.getElementById('importTextarea').value)
+      this.pendingImport = config
+      const count = Object.keys(config.courses).length
+      if (!confirm(`配置校验通过：${count} 节课程、${config.presetCourses.length} 门预选课程。导入将覆盖当前课表，是否继续？`)) return
+      this.downloadBackup(true)
+      if (this.commitState(config, '课表导入成功')) {
+        this.selectedWeek = getWeekInfo(this.settings).currentWeek
+        this.renderAll()
+        bootstrap.Modal.getInstance(document.getElementById('importModal'))?.hide()
+      }
+    } catch (error) {
+      showAlert(document.getElementById('importError'), `导入失败：${error.message}`)
+    }
+  }
+
+  async checkUrlConfig() {
+    const params = new URLSearchParams(location.search)
+    const compressed = params.get('c')
+    const legacy = params.get('config')
+    if (!compressed && !legacy) return
+    try {
+      const content = compressed || decodeURIComponent(legacy)
+      const config = await this.parseContent(content)
+      if (!confirm(`检测到分享课表（${Object.keys(config.courses).length} 节课程），是否加载并覆盖当前数据？`)) return
+      this.downloadBackup(true)
+      if (this.commitState(config, '分享课表已加载')) {
+        this.selectedWeek = getWeekInfo(this.settings).currentWeek
+        this.renderAll()
+        const url = new URL(location.href)
+        url.searchParams.delete('c')
+        url.searchParams.delete('config')
+        history.replaceState({}, '', url)
+      }
+    } catch (error) {
+      this.toast(`分享链接解析失败：${error.message}`, 'error')
+    }
+  }
+
+  openExport() {
+    document.getElementById('exportTextarea').value = ''
+    document.getElementById('shareLinkTextarea').value = ''
+    showAlert(document.getElementById('exportNotice'), '')
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('exportModal')).show()
+  }
+
+  configPayload() {
+    return { s: this.settings, c: this.courses, p: this.presetCourses }
+  }
+
+  download(content, filename, type = 'application/json') {
+    const blob = new Blob([content], { type })
+    const url = URL.createObjectURL(blob)
+    const link = el('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  downloadBackup(silent = false) {
+    this.download(JSON.stringify(this.configPayload(), null, 2), `schedule-backup-${localDateString()}.json`)
+    if (!silent) this.toast('JSON 备份已生成')
+  }
+
+  async copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch (error) {
+      const textarea = el('textarea')
+      textarea.value = text
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      const copied = document.execCommand('copy')
+      textarea.remove()
+      return copied
+    }
+  }
+
+  async copyCompressed() {
+    try {
+      const compressed = await this.compressString(JSON.stringify(this.configPayload()))
+      document.getElementById('exportTextarea').value = compressed
+      showAlert(document.getElementById('exportNotice'), await this.copyText(compressed) ? '压缩配置已复制，可粘贴给其他人导入。' : '配置已生成，请手动复制文本框内容。')
+    } catch (error) {
+      showAlert(document.getElementById('exportNotice'), `生成失败：${error.message}`)
+    }
+  }
+
+  async copyShareLink() {
+    try {
+      const compressed = await this.compressString(JSON.stringify(this.configPayload()))
+      const url = new URL(location.href)
+      url.search = ''
+      url.hash = ''
+      url.searchParams.set('c', compressed)
+      const link = url.toString()
+      document.getElementById('shareLinkTextarea').value = link
+      if (link.length > 7000) {
+        showAlert(document.getElementById('exportNotice'), `链接长度 ${link.length}，部分聊天软件可能截断。建议下载 JSON 文件分享。`)
+        return
+      }
+      showAlert(document.getElementById('exportNotice'), await this.copyText(link) ? '分享链接已复制。打开链接的人确认后即可导入。' : '链接已生成，请手动复制文本框内容。')
+    } catch (error) {
+      showAlert(document.getElementById('exportNotice'), `生成失败：${error.message}`)
+    }
+  }
+
+  exportIcs() {
+    try {
+      const ics = buildIcs(this.settings, this.courses)
+      this.download(ics, `smart-schedule-${localDateString()}.ics`, 'text/calendar;charset=utf-8')
+      this.toast('日历文件已生成，可导入系统日历')
+    } catch (error) {
+      this.toast(error.message, 'error')
+      this.openSettings()
+    }
+  }
+
+  async compressString(text) {
+    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
+    let binary = ''
+    for (const byte of bytes) binary += String.fromCharCode(byte)
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  }
+
+  async decompressString(value) {
+    let base64 = value.replace(/-/g, '+').replace(/_/g, '/')
+    while (base64.length % 4) base64 += '='
+    const binary = atob(base64)
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+    return new Response(stream).text()
+  }
+
+  toast(message, type = 'success') {
+    const region = document.getElementById('toastRegion')
+    const toast = el('div', `toast${type === 'error' ? ' error' : ''}`)
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status')
+    toast.append(icon(type === 'error' ? 'close' : 'check'), el('span', '', message))
+    region.appendChild(toast)
+    setTimeout(() => toast.remove(), 4800)
+  }
+}
+
+const scheduleManager = new ScheduleManager()
+window.scheduleManager = scheduleManager

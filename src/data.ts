@@ -89,7 +89,7 @@ export const filters: { id: Category; label: string }[] = [
 ]
 
 export const webTools = [
-  { name: '智能课程表', description: '管理每日课程、自定义时间，并支持配置导入导出与分享。', href: './kcb/', label: 'SMART SCHEDULE', icon: 'calendar' },
+  { name: '智能课程表', description: '支持单双周、实时状态、课程库、备份分享与日历导出的每周课程管理工具。', href: './kcb/', label: 'SMART SCHEDULE', icon: 'calendar' },
   { name: '在线骰子', description: '简单有趣的随机骰子工具，为游戏和决定增加一点运气。', href: './dice/', label: 'DICE SIMULATOR', icon: 'dice' },
   { name: '3D 魔方', description: '支持旋转操作的 3D 魔方模拟器，随时来上一局。', href: './cuber/', label: 'RUBIK’S CUBE', icon: 'cube' },
 ]

@@ -2,153 +2,117 @@
 
 ## 项目概述
 
-这是一个部署在 GitHub Pages 上的智能课程表 Web 应用，用于管理日常课程安排。应用支持自定义时间设置、课程管理、配置导入导出等功能。
-
-**项目位置**: `zhuzhuzihan.github.io/kcb`
+部署在主仓库 `/kcb/` 子路径的纯前端课程表应用。支持周课表、单双周、实时状态、下一节课、预选课程库、时间设置、配置备份恢复、分享链接和 ICS 日历导出。所有业务数据仅保存在浏览器 localStorage。
 
 ## 技术栈
 
-- **前端框架**: 原生 JavaScript (ES6+, async/await)
-- **UI 框架**: Bootstrap 5.3.0 (CDN)
-- **数据存储**: localStorage
-- **样式**: CSS3 (CSS 变量、渐变、动画)
-- **压缩**: CompressionStream API (gzip)
+- 原生 JavaScript ES Modules
+- Bootstrap 5.3.0（仅用于弹窗组件）
+- 自定义 CSS、CSS 变量、浅色/深色/跟随系统主题
+- `CompressionStream` / `DecompressionStream` 实现 gzip 配置
+- Node 内置测试器验证课程表纯逻辑
 
 ## 文件结构
 
-```
+```text
 kcb/
-├── index.html    # 主页面，包含所有 HTML 结构和模态框
-├── script.js     # 核心逻辑，ScheduleManager 类
-├── style.css     # 样式文件，响应式设计
-└── AGENTS.md     # 本文件
+├── index.html                 # 页面、弹窗与表单
+├── style.css                  # 完整视觉与响应式样式
+├── script.js                  # ScheduleManager、DOM 交互与数据持久化
+├── schedule-core.js           # 可测试的纯逻辑
+├── tests/
+│   └── schedule-core.test.mjs # 核心逻辑测试
+└── AGENTS.md
 ```
 
-## 核心功能
+## 本地运行与测试
 
-### 1. 课程管理
-- 添加/删除/编辑课程
-- 支持手动输入或从预选课程库选择
-- 课程信息包括：名称、教师、地点、颜色、描述
+```bash
+# 在仓库根目录执行
+python3 -m http.server 8000
+# 打开 http://localhost:8000/kcb/
 
-### 2. 时间设置
-- 上课/下课时间
-- 每节课时长、课间休息
-- 午休时间 (默认 12:00-13:30)
-- 晚饭时间 (默认 17:30-18:30)
-- 晚自习时间 (默认 19:00-21:00)
-- 每日最大节数
+npm run test:kcb
+npm run build
+```
 
-### 3. 实时状态
-- 当前课程/时间段状态显示
-- 倒计时功能（距当前时段结束）
-- 下一节课预览
-
-### 4. 配置管理
-- 导出配置：gzip 压缩后复制到剪贴板
-- 导入配置：支持压缩字符串和 JSON 文件
-- URL 分享：通过 `?c=` 参数传递压缩配置
-
-## 核心类: ScheduleManager
-
-主要方法:
-
-| 方法 | 功能 |
-|------|------|
-| `init()` | 初始化应用，检查URL配置，渲染界面 |
-| `loadSettings()` / `saveSettings()` | 加载/保存时间设置 |
-| `loadCourses()` / `saveCourses()` | 加载/保存课程数据 |
-| `loadPresetCourses()` / `savePresetCourses()` | 加载/保存预选课程 |
-| `generateTimeSlots()` | 根据设置生成时间段 |
-| `updateCurrentStatus()` | 更新当前状态显示 |
-| `startCountdown()` | 启动倒计时 |
-| `exportConfig()` | 导出配置（gzip 压缩到剪贴板）|
-| `importConfig()` | 导入配置（支持压缩和 JSON）|
-| `checkUrlConfig()` | 检查并加载 URL 中的配置 |
-| `compressString()` / `decompressString()` | gzip 压缩/解压 |
+不要直接用 `file://` 打开页面：ES Modules、分享链接和部分浏览器 API 需要 HTTP 环境。
 
 ## 数据结构
 
-### settings (时间设置)
+### settings
+
+沿用旧字段：`startTime`、`endTime`、`classDuration`、`breakDuration`、`lunchStartTime`、`lunchEndTime`、`maxClasses`、`dinnerStartTime`、`dinnerEndTime`、`eveningStudyStartTime`、`eveningStudyEndTime`、`eveningStudyDuration`、`eveningStudyBreak`、`maxEveningClasses`。
+
+新增：
+
+- `semesterStartDate`：`YYYY-MM-DD`，学期第一周的周一；空值表示未设置。
+- `totalWeeks`：`1–30`，默认 `20`。
+
+### courses
+
+键名继续使用 `day-timeIndex`，例如 `1-0` 表示星期一第 1 节。
+
 ```javascript
 {
-  startTime: '08:00',        // 上课时间
-  endTime: '17:00',          // 下课时间
-  classDuration: 45,         // 每节课时长(分钟)
-  breakDuration: 10,         // 课间休息(分钟)
-  lunchStartTime: '12:00',   // 午休开始
-  lunchEndTime: '13:30',     // 午休结束
-  maxClasses: 8,             // 每日最大节数
-  dinnerStartTime: '17:30',  // 晚饭开始
-  dinnerEndTime: '18:30',    // 晚饭结束
-  eveningStudyStartTime: '19:00',  // 晚自习开始
-  eveningStudyEndTime: '21:00',    // 晚自习结束
-  eveningStudyDuration: 45,  // 晚自习每节时长
-  eveningStudyBreak: 10,     // 晚自习课间休息
-  maxEveningClasses: 3       // 晚自习最大节数
+  name: '课程名称',
+  teacher: '教师',
+  location: '地点',
+  color: '#b9d45b',
+  description: '备注',
+  weekMode: 'all', // all | odd | even
+  presetId: '可选，预选课程稳定 ID'
 }
 ```
 
-### courses (课程数据)
+旧课程没有 `weekMode` 时按 `all` 处理。修改时间设置不会删除超出当前节次的课程，而是进入“暂未排入课表”列表。
+
+### presetCourses
+
 ```javascript
 {
-  "day-timeIndex": {  // key格式: "星期-节次索引"
-    name: "课程名称",
-    teacher: "教师",
-    location: "地点",
-    color: "#667eea",
-    description: "描述"
-  }
+  id: '稳定 ID',
+  name: '课程名称',
+  teacher: '教师',
+  location: '地点',
+  color: '#b9d45b',
+  description: '备注'
 }
 ```
 
-### presetCourses (预选课程库)
-```javascript
-[
-  {
-    id: timestamp,
-    name: "课程名称",
-    teacher: "教师",
-    location: "地点",
-    color: "#667eea",
-    description: "描述"
-  }
-]
-```
+## 配置与兼容
 
-### 导出配置格式（紧凑）
-```javascript
-{
-  s: { /* settings */ },
-  c: { /* courses */ },
-  p: [ /* presetCourses */ ]
-}
-```
+- localStorage 键名保持不变：`scheduleSettings`、`courses`、`presetCourses`。
+- 导出格式继续兼容 `{ s, c, p }` 和旧 `{ settings, courses, presetCourses }`。
+- 分享链接继续支持 `?c=<gzip base64url>`，并兼容旧 `?config=<JSON>`。
+- 导入前自动备份当前 JSON；配置校验成功后才会原子替换状态。
+- 旧数据自动补齐新增默认字段，不清空课程或预选课程。
 
-## 本地运行
+## 核心逻辑
 
-由于是纯前端项目，可以直接在浏览器中打开 `index.html` 文件，或使用本地服务器：
+`schedule-core.js` 导出：
 
-```bash
-# 使用 Python
-python3 -m http.server 8000
-
-# 访问 http://localhost:8000
-```
+- `validateSettings` / `normalizeSettings` / `normalizeConfig`
+- `generateTimeSlots`：生成白天和晚自习节次，跳过午休、晚饭
+- `getWeekInfo` / `courseMatchesWeek`：学期周次和单双周
+- `getCurrentCourse` / `getNextCourse` / `getTimeStatus`：实时状态和跨天课程
+- `detectConflict`：同格占用与周次冲突
+- `buildIcs`：生成带重复规则和提醒的日历文件
+- `formatCountdown`：秒级倒计时
 
 ## 部署
 
-项目部署在 GitHub Pages，主仓库为 `zhuzhuzihan.github.io`。此目录 (`kcb`) 作为子目录部署。
+主仓库通过 GitHub Actions 构建，`scripts/copy-legacy.mjs` 将整个 `kcb/` 复制到 `dist/kcb/`。线上地址：
 
-访问地址: `https://zhuzhuzihan.github.io/kcb/`
+- https://myweb.mczihan.link/kcb/
+
+修改静态资源时同步更新 `index.html` 中的 `?v=` 版本号，避免 CDN 缓存旧文件。
 
 ## 开发注意事项
 
-1. **数据持久化**: 所有数据存储在 localStorage，清除浏览器数据会导致配置丢失
-2. **Bootstrap 依赖**: UI 组件依赖 Bootstrap 5.3.0，模态框和标签页使用 Bootstrap JS API
-3. **响应式设计**: 样式针对移动端进行了优化，断点为 768px 和 576px
-4. **配置导入导出**:
-   - 导出：gzip 压缩 + base64 URL 安全编码，复制到剪贴板
-   - 导入：自动检测压缩格式或 JSON 格式
-   - URL 参数：`?c=<压缩字符串>`（向后兼容 `?config=<JSON>`）
-5. **浏览器兼容**: gzip 压缩使用 CompressionStream API，需要现代浏览器支持（Chrome 80+, Firefox 113+, Safari 16.4+）
+1. 所有用户内容必须通过 `textContent` 或 DOM API 渲染，不要直接拼接进 `innerHTML`。
+2. 新增课程字段时同时更新 `normalizeConfig`、导入校验和核心测试。
+3. 学期周次以周一为每周起点；未设置开学日期时单双周不参与过滤。
+4. 保存流程先校验、再写入；失败时回滚内存状态和 localStorage。
+5. 下载文件名使用 ASCII，避免部分浏览器对 Unicode 文件名处理异常。
+6. 移动端使用按天课程卡片，桌面端使用可滚动周表；两者共用同一份状态。
