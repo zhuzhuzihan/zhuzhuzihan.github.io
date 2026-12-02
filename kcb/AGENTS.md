@@ -48,6 +48,7 @@ npm run build
 
 - `semesterStartDate`：`YYYY-MM-DD`，学期第一周的周一；空值表示未设置。
 - `totalWeeks`：`1–30`，默认 `20`。
+- `customTimeSlots`：按节次索引保存的全局时间覆盖，例如 `{ "0": { startTime: "07:30", endTime: "08:20" } }`。每天同一节次共同使用；单门课的自定义时间优先。
 
 ### courses
 
@@ -95,7 +96,7 @@ npm run build
 `schedule-core.js` 导出：
 
 - `validateSettings` / `normalizeSettings` / `normalizeConfig`
-- `generateTimeSlots`：生成白天和晚自习节次，跳过午休、晚饭
+- `generateTimeSlots`：生成白天和晚自习节次，跳过午休、晚饭，并应用全局节次时间覆盖
 - `getWeekInfo` / `courseMatchesWeek`：学期周次和单双周
 - `getCurrentCourse` / `getNextCourse` / `getTimeStatus`：实时状态和跨天课程
 - `getEffectiveCourseTime` / `validateCourseTime`：课程自定义上下课时间
@@ -120,3 +121,4 @@ npm run build
 5. 下载文件名使用 ASCII，避免部分浏览器对 Unicode 文件名处理异常。
 6. 移动端使用按天课程卡片，桌面端使用可滚动周表；两者共用同一份状态。
 7. 点击通用“添加课程”时自动选择当天第一个空节次；移动端每天都有独立添加按钮。新增到已占用节次必须明确确认替换，避免覆盖已有课程。
+8. 全局节次时间与单门课自定义时间同时存在时，单门课优先；全局时间之间重叠或对应节次不存在时阻止保存。

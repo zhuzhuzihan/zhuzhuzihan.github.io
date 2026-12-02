@@ -240,6 +240,17 @@ svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width:
 .settings-section-title > span { font: 10px var(--mono); color: #809f28; padding-top: 3px; }
 .settings-section-title h3 { font-size: 15px; margin: 0 0 3px; }
 .settings-section-title p { font-size: 10px; color: var(--muted); margin: 0; }
+.global-time-list { display: flex; flex-direction: column; border: 1px solid var(--line); }
+.global-time-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(150px, 1.2fr) auto; align-items: center; gap: 14px; padding: 11px 13px; border-bottom: 1px solid var(--line); }
+.global-time-row:last-child { border-bottom: 0; }
+.global-time-label strong { display: block; font-size: 11px; }
+.global-time-label span { display: block; font: 8px var(--mono); color: var(--muted); margin-top: 2px; }
+.global-time-inputs { display: flex; align-items: center; gap: 7px; }
+.global-time-inputs input { width: 105px; min-height: 34px; padding: 5px 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 10px var(--mono); border-radius: 3px; }
+.global-time-inputs input:disabled { opacity: .4; }
+.global-time-inputs i { font-style: normal; color: var(--muted); font-size: 9px; }
+.global-time-toggle { display: flex; align-items: center; gap: 6px; font-size: 9px; color: var(--muted); white-space: nowrap; }
+.global-time-toggle input { accent-color: #7d9f16; }
 .time-preview { padding: 15px; background: var(--surface-2); border: 1px solid var(--line); }
 .time-preview > span { font: 8px var(--mono); letter-spacing: 1px; color: var(--muted); }
 .time-preview > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -357,6 +368,10 @@ svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width:
   .app-modal .modal-body { padding: 20px; }
   .app-modal-footer { padding: 15px 20px; }
   .form-grid { grid-template-columns: 1fr; gap: 14px; }
+  .global-time-row { grid-template-columns: 1fr auto; gap: 9px; }
+  .global-time-inputs { grid-column: 1 / -1; grid-row: 2; }
+  .global-time-inputs input { flex: 1; width: auto; }
+  .global-time-toggle { grid-column: 2; grid-row: 1; }
   .library-layout { grid-template-columns: 1fr; }
   .library-list { max-height: 280px; }
   .toast-region { top: 78px; right: 20px; }

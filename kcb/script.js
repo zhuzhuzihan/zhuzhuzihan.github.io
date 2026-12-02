@@ -151,6 +151,13 @@ class ScheduleManager {
     ;['courseCustomStart', 'courseCustomEnd'].forEach((id) => document.getElementById(id).addEventListener('change', () => this.updateCourseConflict()))
     document.getElementById('settingsForm').addEventListener('submit', (event) => { event.preventDefault(); this.saveSettings() })
     document.getElementById('settingsForm').addEventListener('input', () => this.renderTimePreview())
+    ;['startTime', 'endTime', 'duration', 'breakTime', 'maxClasses', 'lunchStart', 'lunchEnd', 'dinnerStartTime', 'dinnerEndTime', 'eveningStudyStartTime', 'eveningStudyEndTime', 'eveningStudyDuration', 'eveningStudyBreak', 'maxEveningClasses'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', () => {
+        const overrides = this.readGlobalTimeSlots()
+        this.renderGlobalTimeEditor(overrides)
+        this.renderTimePreview()
+      })
+    })
     document.getElementById('presetForm').addEventListener('submit', (event) => { event.preventDefault(); this.savePreset() })
     document.getElementById('cancelPresetEdit').addEventListener('click', () => this.resetPresetForm())
     document.getElementById('librarySearch').addEventListener('input', (event) => this.renderLibrary(event.target.value))
@@ -668,11 +675,12 @@ class ScheduleManager {
     }
     Object.entries(values).forEach(([id, value]) => { document.getElementById(id).value = value })
     showAlert(document.getElementById('settingsError'), '')
+    this.renderGlobalTimeEditor(settings.customTimeSlots || {})
     this.renderTimePreview()
     bootstrap.Modal.getOrCreateInstance(document.getElementById('settingsModal')).show()
   }
 
-  readSettingsForm() {
+  readBaseSettingsForm() {
     return normalizeSettings({
       semesterStartDate: document.getElementById('semesterStartDate').value,
       totalWeeks: Number(document.getElementById('totalWeeks').value),
@@ -691,6 +699,63 @@ class ScheduleManager {
       eveningStudyBreak: Number(document.getElementById('eveningStudyBreak').value),
       maxEveningClasses: Number(document.getElementById('maxEveningClasses').value),
     })
+  }
+
+  readGlobalTimeSlots() {
+    const overrides = {}
+    document.querySelectorAll('#globalTimeSlots .global-time-row').forEach((row) => {
+      if (!row.querySelector('.global-time-toggle input').checked) return
+      overrides[row.dataset.index] = {
+        startTime: row.querySelector('[data-time-start]').value,
+        endTime: row.querySelector('[data-time-end]').value,
+      }
+    })
+    return overrides
+  }
+
+  readSettingsForm() {
+    return { ...this.readBaseSettingsForm(), customTimeSlots: this.readGlobalTimeSlots() }
+  }
+
+  renderGlobalTimeEditor(overrides = {}) {
+    const container = document.getElementById('globalTimeSlots')
+    const standardSlots = generateTimeSlots(this.readBaseSettingsForm(), false)
+    const indices = [...new Set([...standardSlots.map((slot) => String(slot.index)), ...Object.keys(overrides)])]
+      .sort((a, b) => Number(a) - Number(b))
+    container.replaceChildren(...indices.map((index) => {
+      const slot = standardSlots[Number(index)]
+      const override = overrides[index]
+      const row = el('div', 'global-time-row')
+      row.dataset.index = index
+      const label = el('div', 'global-time-label')
+      label.append(el('strong', '', slot?.label || `第${Number(index) + 1}节`), el('span', '', slot ? `默认 ${slot.start}–${slot.end}` : '当前设置中不存在'))
+      const inputs = el('div', 'global-time-inputs')
+      const start = el('input')
+      start.type = 'time'
+      start.dataset.timeStart = ''
+      start.value = override?.startTime || slot?.start || ''
+      start.setAttribute('aria-label', `${slot?.label || `第${Number(index) + 1}节`}全局上课时间`)
+      const end = el('input')
+      end.type = 'time'
+      end.dataset.timeEnd = ''
+      end.value = override?.endTime || slot?.end || ''
+      end.setAttribute('aria-label', `${slot?.label || `第${Number(index) + 1}节`}全局下课时间`)
+      const toggle = el('label', 'global-time-toggle')
+      const checkbox = el('input')
+      checkbox.type = 'checkbox'
+      checkbox.checked = Boolean(override)
+      toggle.append(checkbox, document.createTextNode('自定义'))
+      start.disabled = !checkbox.checked
+      end.disabled = !checkbox.checked
+      checkbox.addEventListener('change', () => {
+        start.disabled = !checkbox.checked
+        end.disabled = !checkbox.checked
+      })
+      inputs.append(start, el('i', '', '至'), end)
+      row.append(label, inputs, toggle)
+      return row
+    }))
+    if (!indices.length) container.appendChild(el('div', 'library-empty', '当前设置未生成节次'))
   }
 
   renderTimePreview() {

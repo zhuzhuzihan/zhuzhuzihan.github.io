@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   maxEveningClasses: 3,
   semesterStartDate: '',
   totalWeeks: 20,
+  customTimeSlots: {},
 })
 
 export const COURSE_COLORS = ['#b9d45b', '#e6ad67', '#8ab6c9', '#b49ad6', '#dc8f82', '#75aa91', '#d2b35f', '#8798d1']
@@ -49,6 +50,7 @@ export function normalizeSettings(input = {}) {
   for (const key of Object.keys(DEFAULT_SETTINGS)) {
     if (source[key] !== undefined && source[key] !== null) settings[key] = source[key]
   }
+  settings.customTimeSlots = isObject(settings.customTimeSlots) ? { ...settings.customTimeSlots } : {}
   return settings
 }
 
@@ -90,10 +92,31 @@ export function validateSettings(input = {}) {
     if (!Number.isInteger(value) || value < min || value > max) errors.push(`${label}需为 ${min}–${max} 的整数`)
   }
   if (settings.semesterStartDate && !isValidDateString(settings.semesterStartDate)) errors.push('开学日期格式不正确')
+  const standardSlots = generateTimeSlots(settings, false)
+  for (const [index, value] of Object.entries(settings.customTimeSlots)) {
+    const slotIndex = Number(index)
+    if (!Number.isInteger(slotIndex) || !standardSlots[slotIndex]) {
+      errors.push(Number.isInteger(slotIndex) ? `第${slotIndex + 1}节不存在，请取消对应全局自定义` : '全局自定义节次编号无效')
+      continue
+    }
+    if (!isObject(value) || timeToMinutes(value.startTime) === null || timeToMinutes(value.endTime) === null) {
+      errors.push(`第${index + 1}节全局自定义时间格式不正确`)
+      continue
+    }
+    if (timeToMinutes(value.endTime) <= timeToMinutes(value.startTime)) errors.push(`第${index + 1}节全局下课时间必须晚于上课时间`)
+  }
+  const effectiveSlots = generateTimeSlots(settings)
+  for (let first = 0; first < effectiveSlots.length; first += 1) {
+    for (let second = first + 1; second < effectiveSlots.length; second += 1) {
+      const a = effectiveSlots[first]
+      const b = effectiveSlots[second]
+      if (a.startMinutes < b.endMinutes && a.endMinutes > b.startMinutes) errors.push(`${a.label}与${b.label}的全局时间重叠`)
+    }
+  }
   return errors
 }
 
-export function generateTimeSlots(input = {}) {
+export function generateTimeSlots(input = {}, applyCustomTimes = true) {
   const settings = normalizeSettings(input)
   const start = timeToMinutes(settings.startTime) ?? 480
   const end = timeToMinutes(settings.endTime) ?? 1020
@@ -147,6 +170,23 @@ export function generateTimeSlots(input = {}) {
     })
     current += eveningDuration + eveningRest
     eveningCount += 1
+  }
+  if (applyCustomTimes && isObject(settings.customTimeSlots)) {
+    for (const slot of slots) {
+      const override = settings.customTimeSlots[slot.index]
+      const customStart = timeToMinutes(override?.startTime)
+      const customEnd = timeToMinutes(override?.endTime)
+      if (customStart === null || customEnd === null || customEnd <= customStart) continue
+      slot.standardStart = slot.start
+      slot.standardEnd = slot.end
+      slot.standardStartMinutes = slot.startMinutes
+      slot.standardEndMinutes = slot.endMinutes
+      slot.startMinutes = customStart
+      slot.endMinutes = customEnd
+      slot.start = override.startTime
+      slot.end = override.endTime
+      slot.isGlobalCustom = true
+    }
   }
   return slots
 }

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -206,6 +206,7 @@
           <label class="field"><span>最大节数</span><input type="number" id="maxEveningClasses" min="1" max="10" required></label>
           <label class="field"><span>每节时长（分钟）</span><input type="number" id="eveningStudyDuration" min="1" max="240" required></label><label class="field"><span>课间休息（分钟）</span><input type="number" id="eveningStudyBreak" min="0" max="120" required></label>
         </div></div>
+        <div class="settings-section"><div class="settings-section-title"><span>04</span><div><h3>全局节次时间</h3><p>每天相同的调课、提前下课或延长课时，在这里改一次即可；单门课的特殊时间仍在课程编辑中设置。</p></div></div><div class="global-time-list" id="globalTimeSlots"></div></div>
         <div class="time-preview"><span>节次预览</span><div id="timeSlotPreview"></div></div>
         <div class="inline-alert" id="settingsError" hidden></div>
       </div>
@@ -254,6 +255,6 @@
 
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script type="module" src="script.js?v=7"></script>
+  <script type="module" src="script.js?v=8"></script>
 </body>
 </html>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_SETTINGS, addDays, buildIcs, courseMatchesWeek, detectConflict,
   formatCountdown, generateTimeSlots, getEffectiveCourseTime, getNextCourse, getTimeStatus,
-  getWeekInfo, getCurrentCourse, normalizeConfig, startOfWeek, validateCourseTime, validateSettings,
+  getWeekInfo, getCurrentCourse, normalizeConfig, normalizeSettings, startOfWeek, validateCourseTime, validateSettings,
 } from '../schedule-core.js'
 
 const baseCourse = { name: '高等数学', teacher: '张老师', location: 'A203', color: '#b9d45b', description: '' }
@@ -160,6 +160,31 @@ test('自定义时间校验与配置迁移', () => {
 
 test('ICS 使用自定义上下课时间', () => {
   const ics = buildIcs({ ...settings, totalWeeks: 1 }, { '1-0': { ...baseCourse, customStartTime: '07:30', customEndTime: '08:20' } }, new Date(2026, 8, 1))
+  assert.ok(ics.includes('DTSTART:20260907T073000'))
+  assert.ok(ics.includes('DTEND:20260907T082000'))
+})
+
+test('全局节次自定义应用到所有天且单课自定义优先', () => {
+  const globalSettings = { ...settings, customTimeSlots: { 0: { startTime: '07:30', endTime: '08:20' } } }
+  const slots = generateTimeSlots(globalSettings)
+  assert.equal(slots[0].start, '07:30')
+  assert.equal(slots[0].isGlobalCustom, true)
+  assert.equal(getEffectiveCourseTime(baseCourse, slots[0]).start, '07:30')
+  const course = { ...baseCourse, customStartTime: '08:00', customEndTime: '08:30' }
+  assert.equal(getEffectiveCourseTime(course, slots[0]).start, '08:00')
+  assert.equal(getEffectiveCourseTime(course, slots[0]).isCustom, true)
+})
+
+test('全局自定义校验节次存在、时间有效且不重叠', () => {
+  assert.ok(validateSettings({ ...settings, customTimeSlots: { 99: { startTime: '08:00', endTime: '09:00' } } }).some((message) => message.includes('不存在')))
+  assert.ok(validateSettings({ ...settings, customTimeSlots: { 0: { startTime: '09:00', endTime: '08:00' } } }).some((message) => message.includes('必须晚于')))
+  assert.ok(validateSettings({ ...settings, customTimeSlots: { 0: { startTime: '08:30', endTime: '09:30' } } }).some((message) => message.includes('重叠')))
+  assert.deepEqual(validateSettings({ ...settings, customTimeSlots: { 0: { startTime: '07:30', endTime: '08:20' } } }), [])
+})
+
+test('旧设置默认无全局自定义且 ICS 使用全局时间', () => {
+  assert.deepEqual(normalizeSettings({}).customTimeSlots, {})
+  const ics = buildIcs({ ...settings, totalWeeks: 1, customTimeSlots: { 0: { startTime: '07:30', endTime: '08:20' } } }, { '1-0': baseCourse }, new Date(2026, 8, 1))
   assert.ok(ics.includes('DTSTART:20260907T073000'))
   assert.ok(ics.includes('DTEND:20260907T082000'))
 })
