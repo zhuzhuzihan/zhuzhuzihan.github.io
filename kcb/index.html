@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -133,7 +133,7 @@
 
       <div class="mobile-schedule">
         <div class="day-tabs" id="dayTabs" role="tablist" aria-label="选择星期"></div>
-        <div class="mobile-day-heading"><div><span id="mobileDayLabel">星期一</span><strong id="mobileDayDate">—</strong></div><span id="mobileCourseCount">0 节课</span></div>
+        <div class="mobile-day-heading"><div><span id="mobileDayLabel">星期一</span><strong id="mobileDayDate">—</strong></div><div class="mobile-day-actions"><span id="mobileCourseCount">0 节课</span><button type="button" id="mobileAddCourse"><svg><use href="#i-plus"/></svg>添加</button></div></div>
         <div class="mobile-course-list" id="mobileCourseList" role="tabpanel"></div>
       </div>
       <div class="schedule-empty" id="scheduleEmpty" hidden><span>Nothing here yet.</span><h3>这一周还没有匹配的课程</h3><p>换个关键词，或者添加第一节课。</p><button class="button button-dark" type="button" data-add-course><svg><use href="#i-plus"/></svg>添加课程</button></div>
@@ -254,6 +254,6 @@
 
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-  <script type="module" src="script.js?v=6"></script>
+  <script type="module" src="script.js?v=7"></script>
 </body>
 </html>

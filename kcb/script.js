@@ -109,8 +109,10 @@ class ScheduleManager {
 
   updateCourseTimeOptions(select = document.getElementById('courseTime')) {
     const current = select.value
+    const day = Number(document.getElementById('courseDay')?.value || this.selectedDay)
     select.replaceChildren(...this.timeSlots.map((slot) => {
-      const option = el('option', '', `${slot.label} · ${slot.start}–${slot.end}`)
+      const existing = this.courses[`${day}-${slot.index}`]
+      const option = el('option', '', `${slot.label} · ${slot.start}–${slot.end}${existing ? ` · 已有：${existing.name}` : ''}`)
       option.value = slot.index
       return option
     }))
@@ -122,6 +124,7 @@ class ScheduleManager {
     document.querySelectorAll('[data-open-library]').forEach((button) => button.addEventListener('click', () => this.openLibrary()))
     document.querySelectorAll('[data-open-import]').forEach((button) => button.addEventListener('click', () => this.openImport()))
     document.querySelectorAll('[data-add-course]').forEach((button) => button.addEventListener('click', () => this.openCourse()))
+    document.getElementById('mobileAddCourse').addEventListener('click', () => this.openCourse(this.selectedDay))
     document.getElementById('themeSelect').addEventListener('change', (event) => this.applyTheme(event.target.value))
     document.getElementById('prevWeek').addEventListener('click', () => this.changeWeek(-1))
     document.getElementById('nextWeek').addEventListener('click', () => this.changeWeek(1))
@@ -142,6 +145,7 @@ class ScheduleManager {
     document.getElementById('deleteCourseButton').addEventListener('click', () => this.deleteCurrentCourse())
     document.getElementById('coursePreset').addEventListener('change', (event) => this.fillCourseFromPreset(event.target.value))
     ;['courseDay', 'courseTime', 'courseWeekMode'].forEach((id) => document.getElementById(id).addEventListener('change', () => this.updateCourseConflict()))
+    document.getElementById('courseDay').addEventListener('change', () => this.updateCourseTimeOptions())
     document.getElementById('courseTime').addEventListener('change', () => this.updateCustomTimeFields())
     document.getElementById('courseCustomTime').addEventListener('change', () => this.updateCustomTimeFields())
     ;['courseCustomStart', 'courseCustomEnd'].forEach((id) => document.getElementById(id).addEventListener('change', () => this.updateCourseConflict()))
@@ -362,7 +366,7 @@ class ScheduleManager {
     button.type = 'button'
     button.textContent = mobile ? '+ 添加课程' : '+'
     button.setAttribute('aria-label', `添加${WEEKDAY_NAMES[day]}${this.timeSlots[timeIndex].label}课程`)
-    button.addEventListener('click', () => this.openCourse(day, timeIndex))
+    button.addEventListener('click', () => this.openCourse(day, mobile ? undefined : timeIndex))
     return button
   }
 
@@ -498,15 +502,30 @@ class ScheduleManager {
     }
   }
 
-  openCourse(day = this.selectedDay, timeIndex = 0, orphanKey) {
+  findNextAvailableSlot(day) {
+    return this.timeSlots.find((slot) => !this.courses[`${day}-${slot.index}`])?.index ?? null
+  }
+
+  openCourse(day = this.selectedDay, timeIndex, orphanKey) {
+    if (!this.timeSlots.length) {
+      this.toast('当前没有可用节次，请先在时间设置中生成节次', 'error')
+      return
+    }
+    let targetIndex = timeIndex
+    if (!orphanKey && targetIndex === undefined) targetIndex = this.findNextAvailableSlot(day)
+    if (targetIndex === null || targetIndex === undefined) {
+      this.toast(`${WEEKDAY_NAMES[day]}的节次已满，请编辑现有课程或先删除一门课`, 'error')
+      return
+    }
     const form = document.getElementById('courseForm')
     form.reset()
     showAlert(document.getElementById('courseConflict'), '')
-    const existingKey = orphanKey || `${day}-${timeIndex}`
+    const existingKey = orphanKey || `${day}-${targetIndex}`
     const isExisting = Boolean(this.courses[existingKey])
     document.getElementById('courseKey').value = isExisting ? existingKey : ''
     document.getElementById('courseDay').value = day
-    document.getElementById('courseTime').value = this.timeSlots[timeIndex] ? timeIndex : this.timeSlots[0]?.index || 0
+    this.updateCourseTimeOptions()
+    document.getElementById('courseTime').value = this.timeSlots[targetIndex] ? targetIndex : this.timeSlots[0].index
     document.getElementById('deleteCourseButton').hidden = !isExisting
     document.getElementById('courseModalTitle').textContent = isExisting ? '编辑课程' : '添加课程'
     document.getElementById('courseModalKicker').textContent = isExisting ? 'EDIT COURSE' : 'NEW COURSE'
@@ -593,11 +612,14 @@ class ScheduleManager {
     }
     const presetId = document.getElementById('coursePreset').value
     if (presetId) course.presetId = presetId
-    const conflicts = detectConflict(this.settings, { day, timeIndex, ...course }, this.courses, key)
+    const targetKey = `${day}-${timeIndex}`
+    const replacing = !key && Boolean(this.courses[targetKey])
+    if (replacing && !confirm(`${this.timeSlots[timeIndex].label}已有「${this.courses[targetKey].name}」，保存将覆盖它。确定替换吗？`)) return
+    const conflicts = detectConflict(this.settings, { day, timeIndex, ...course }, this.courses, key || (replacing ? targetKey : ''))
     if (conflicts.length && !confirm(`该时间与「${conflicts.map((item) => item.course.name).join('、')}」重叠，仍要保存吗？`)) return
     const courses = structuredClone(this.courses)
     if (key) delete courses[key]
-    courses[`${day}-${timeIndex}`] = course
+    courses[targetKey] = course
     if (this.commitState({ ...this.snapshot(), courses }, key ? '课程已更新' : '课程已添加')) {
       bootstrap.Modal.getInstance(document.getElementById('courseModal'))?.hide()
     }

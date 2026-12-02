@@ -335,7 +335,11 @@ svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width:
   .mobile-day-heading { display: flex; justify-content: space-between; align-items: center; padding: 20px 0 13px; }
   .mobile-day-heading span { display: block; font-size: 9px; color: var(--muted); }
   .mobile-day-heading strong { display: block; font-size: 19px; margin-top: 3px; }
-  .mobile-day-heading > span { font: 9px var(--mono); }
+  .mobile-day-actions { display: flex; align-items: center; gap: 10px; }
+  .mobile-day-actions > span { font: 9px var(--mono); }
+  .mobile-day-actions button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 9px; border: 1px solid var(--line); background: var(--surface); font-size: 10px; font-weight: 600; border-radius: 3px; }
+  .mobile-day-actions button:hover { border-color: var(--ink); background: var(--surface-2); }
+  .mobile-day-actions svg { width: 13px; height: 13px; }
   .mobile-course-list { display: flex; flex-direction: column; gap: 8px; }
   .mobile-course { width: 100%; display: grid; grid-template-columns: 58px 1fr auto; align-items: center; gap: 13px; padding: 14px; border: 1px solid var(--line); border-left: 4px solid var(--course-color); background: color-mix(in srgb, var(--course-color) 13%, var(--surface)); text-align: left; }
   .mobile-course-time { font: 9px var(--mono); color: var(--muted); }
