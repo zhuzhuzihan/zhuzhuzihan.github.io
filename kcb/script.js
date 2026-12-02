@@ -343,7 +343,7 @@ class ScheduleManager {
     button.setAttribute('aria-label', `编辑${WEEKDAY_NAMES[day]}${slot.label} ${course.name}，${timeInfo.start}至${timeInfo.end}`)
     if (mobile) {
       const time = el('span', 'mobile-course-time')
-      time.append(el('b', '', timeInfo.isCustom ? '自定义' : slot.label), el('span', '', timeInfo.start), el('span', '', timeInfo.end))
+      time.append(el('b', '', timeInfo.isCustom ? '自定义' : slot.label), el('span', '', `${timeInfo.start}–${timeInfo.end}`))
       const info = el('span', 'mobile-course-info')
       info.append(el('strong', '', course.name), el('span', '', [course.teacher, course.location].filter(Boolean).join(' · ') || weekModeLabel(course.weekMode)))
       button.append(time, info, icon('edit'))
